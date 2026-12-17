@@ -1,11 +1,16 @@
 // The id of Jess's fediverse actor, jess@transscendsurvival.org (TIN-8594).
 // The hub assigned it once, when it made the actor's key, and it never
-// changes. The id string comes from the hub's migrate log, which reported
-// "2 matched their keys" for the stored actor rows.
+// changes. The hub migrate log first reported it ("2 matched their keys").
+// On 2026-12-17 the hub's own web service returned this exact string as the
+// actor document's id and as WebFinger self for acct:jess@transscendsurvival.org,
+// read inside the cluster with Host social.transscendsurvival.org. That host
+// had no public DNS that day, so no Mastodon server could fetch the actor yet.
 // hub/dhall/content/targets.dhall on xoxd-ai/tinyland.dev main ddc5e4df
-// names the actor jess on host social.transscendsurvival.org; it does not
-// hold the id itself. That host had no DNS on 2026-12-17, so the live
-// document was not fetched.
+// names the actor jess on host social.transscendsurvival.org.
+//
+// Mastodon finds this actor through WebFinger on transscendsurvival.org. The
+// blog's own WebFinger answer still names the legacy hub.tinyland.dev actor
+// until Jesssullivan/jesssullivan.github.io#333 forwards it to the social host.
 //
 // src/app.html links rel="me" to this exact string, and
 // src/lib/fediverse-head.test.ts holds the template to it. Mastodon drops the
