@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { publicationKind } from '../../src/lib/notes';
+import { noteFromEntry, noteView, parseEntry, publicationKind } from '../../src/lib/notes';
 
 type Redirect = { from: string; to: string };
 type Tombstone = { formerPaths: string[]; redirectTo: string | null };
@@ -24,6 +24,13 @@ const htmlMarker = /<(?:div|article|section)\b[^<>]*?\sdata-projection-html=["']
 
 /** A reused output directory must not put a retired signed page back online. */
 function checkForUnlistedPages(build: string, live: ReadonlySet<string>) {
+	const data = join(build, 'data/publications');
+	if (existsSync(data)) {
+		for (const file of readdirSync(data)) {
+			const slug = /^([a-z0-9-]+)\.json(?:\.(?:br|gz))?$/.exec(file)?.[1];
+			if (!slug || !live.has('/blog/' + slug)) throw new Error(`Unlisted publication data: ${file}`);
+		}
+	}
 	for (const section of ['notes', 'blog', 'announcements']) {
 		const dir = join(build, section);
 		if (!existsSync(dir)) continue;
@@ -143,6 +150,17 @@ export function emitNoteRoutes(root: string) {
 		const digest = htmlMarker.exec(html)?.[1];
 		if (digest !== entry.html.sha256) {
 			throw new Error(`Missing signed HTML digest at ${entry.path}`);
+		}
+		if (entry.path.startsWith('/blog/')) {
+			const source = join(data, 'posts', entry.id + '.json');
+			const post = parseEntry(JSON.parse(readFileSync(source, 'utf8')), source);
+			const payload = JSON.parse(readFileSync(join(build, 'data/publications', entry.slug + '.json'), 'utf8'));
+			if (
+				post.path !== entry.path ||
+				createHash('sha256').update(post.html).digest('hex') !== digest ||
+				payload.projectionHtml !== digest ||
+				!isDeepStrictEqual(payload.note, noteView(noteFromEntry(post)))
+			) throw new Error(`Unexpected publication data at ${entry.path}`);
 		}
 		for (const ref of entry.attachments) {
 			if (!literalPath.test(ref.path) || !ref.path.startsWith(entry.path + '/'))

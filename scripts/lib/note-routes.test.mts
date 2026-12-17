@@ -138,6 +138,11 @@ it('binds the generated pages and redirects to the receipt, holding back archive
 			createHash('sha256').update('/blog/withdrawn').digest('hex'),
 		]);
 		emitNoteRoutes(root);
+		const unlisted = join(build, 'data/publications');
+		mkdirSync(unlisted, { recursive: true });
+		writeFileSync(join(unlisted, 'withdrawn.json.gz'), 'stale');
+		expect(() => emitNoteRoutes(root)).toThrow(/Unlisted publication data/);
+		rmSync(unlisted, { recursive: true });
 		writeFileSync(join(build, '_redirects'), '/notes/* /wrong 301\n');
 		expect(() => emitNoteRoutes(root)).toThrow(/Unexpected existing/);
 		writeFileSync(join(build, 'notes/withdrawn.html'), 'stale');

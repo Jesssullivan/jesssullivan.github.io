@@ -30,8 +30,17 @@ export async function checkPublications(request: APIRequestContext, listed: bool
 	const feed = await (await request.get('/feed.json')).json();
 	const rss = await (await request.get('/feed.xml')).text();
 	const sitemap = await (await request.get('/sitemap.xml')).text();
+	expect((await request.get('/data/publications/withdrawn.json')).status()).toBe(404);
 	for (const entry of Object.values(manifest.collections).flat() as Entry[]) {
 		const canonical = manifest.target.origin + entry.path;
+		if (entry.path.startsWith('/blog/')) {
+			const data = await request.get('/data/publications/' + entry.path.slice('/blog/'.length) + '.json');
+			expect(data.status()).toBe(200);
+			const publication = await data.json();
+			expect(publication.note.path).toBe(entry.path);
+			expect(publication.projectionHtml).toBe(entry.html.sha256);
+			if (!listed) expect([publication.newer, publication.older]).toEqual([null, null]);
+		}
 		for (const path of [entry.path, entry.path + '/']) {
 			const response = await request.get(path);
 			expect(response.status(), path).toBe(200);

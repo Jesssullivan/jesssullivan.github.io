@@ -14,10 +14,10 @@ const staticDir = resolve(__dirname, 'static');
 // The committed archive stays untouched. Only a build with listed notes
 // imports the three views that Vite fits to the verified collection.
 const projectionDir = resolve(__dirname, 'src/lib/projection-data');
-const listedNotes = process.env.BLOG_NOTES_DISCOVERY_ENABLED === 'true' &&
-	existsSync(resolve(projectionDir, 'projection.json')) &&
-	Object.values(JSON.parse(readFileSync(resolve(projectionDir, 'manifest.json'), 'utf8')).collections)
-		.some((entries) => Array.isArray(entries) && entries.length > 0);
+const publications = existsSync(resolve(projectionDir, 'projection.json'))
+	? Object.values(JSON.parse(readFileSync(resolve(projectionDir, 'manifest.json'), 'utf8')).collections).flat()
+	: [];
+const listedNotes = process.env.BLOG_NOTES_DISCOVERY_ENABLED === 'true' && publications.length > 0;
 
 // Vendored Chapel TextMate grammar (shikijs/textmate-grammars-themes#203, not yet in a published Shiki release)
 const chapelGrammar = {
@@ -362,6 +362,7 @@ const config = {
 			base: ''
 		},
 		prerender: {
+			entries: ['*', ...publications.map(({ path }) => path).filter((path) => path.startsWith('/blog/'))],
 			handleHttpError: 'warn',
 			handleMissingId: 'warn'
 		}
