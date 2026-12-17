@@ -37,9 +37,9 @@
 	import { onMount, tick } from 'svelte';
 	import type { Component, Snippet } from 'svelte';
 	import type { ReaderCollection } from '$lib/reader/collection';
-	import silhouette from '$lib/data/constellation-silhouette.v1.json';
+	import silhouette from '$homeData/constellation-silhouette.v1.json';
 	// A content hash is in the emitted file name, so the data can be cached for good.
-	import dataUrl from '$lib/data/constellation.v1.json?url';
+	import dataUrl from '$homeData/constellation.v1.json?url';
 	import { readSession, writeSession } from '$lib/reader/projection/session';
 	import { STAR_RADIUS, starScale } from '$lib/reader/projection/view';
 
@@ -87,7 +87,8 @@
 	const hosted = $derived(controls === 'none');
 	let scale = $state(1);
 
-	const posts = $derived(archive.flatMap((group) => group.posts));
+	const noteStars = typeof __BLOG_SKY_NOTES__ === 'undefined' ? [] : __BLOG_SKY_NOTES__;
+	const posts = $derived([...archive.flatMap((group) => group.posts), ...noteStars]);
 	const countText = (count: number) => `${count} ${count === 1 ? 'post' : 'posts'}`;
 	const frames = [
 		{ name: 'wide', paths: silhouette.wide as Array<[number, number, string]> },

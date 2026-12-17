@@ -51,6 +51,21 @@ test('home and Pulse link to the canonical note when discovery is on', async ({ 
 	}
 });
 
+test('the same signed note appears in the home stream, sky and accessible list', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.goto('/?flags=home&focus=note%3Afirst-light');
+	const stream = page.getByTestId('home-stream');
+	await expect(stream.locator('a[href="/notes/first-light"]').first()).toHaveText('First light', { timeout: 20_000 });
+	const star = page.locator('[data-star][data-slug="note:first-light"]');
+	await expect(star).toHaveAttribute('href', '/notes/first-light', { timeout: 20_000 });
+	await expect(page.getByTestId('constellation-open')).toHaveAttribute('href', '/notes/first-light');
+	await page.getByRole('button', { name: 'Show as a list' }).first().click();
+	const link = page.getByTestId('constellation-list').locator('li > a[href="/notes/first-light"]');
+	await expect(link).toHaveText('First light');
+	await link.click();
+	await expect(page.getByTestId('note-article').locator('h1')).toHaveText('First light');
+});
+
 test('entries with a /blog path or another path are not built', async ({ request }) => {
 	for (const path of [
 		'/blog/drawing-orbits',

@@ -59,6 +59,13 @@ test('feeds, sitemap and search do not list the first note', async ({ request })
 	}
 });
 
+test('the home preview cannot reveal a note in the stream or sky before discovery', async ({ page }) => {
+	await page.goto('/?flags=home&focus=note%3Afirst-light');
+	await expect(page.getByTestId('home-stream')).toBeAttached({ timeout: 20_000 });
+	await expect(page.locator('[data-star]').first()).toBeAttached({ timeout: 20_000 });
+	await expect(page.locator('[data-slug="note:first-light"], a[href="/notes/first-light"]')).toHaveCount(0);
+});
+
 test('the retired address redirects to the canonical note on Pages', () => {
 	expect(readFileSync('build/_redirects', 'utf8')).toBe(
 		'/blog/old-hello /notes/first-light 301\n/blog/old-hello/ /notes/first-light 301\n',

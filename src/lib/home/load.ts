@@ -1,6 +1,6 @@
 import { browser } from '$app/environment';
 // The build puts a content hash in the name of this file, so a browser may keep it until the stream changes.
-import streamUrl from '$lib/data/home-stream.v1.json?url';
+import streamUrl from '$homeData/home-stream.v1.json?url';
 import { withRetries } from './retry';
 import type { StreamFile } from './stream';
 
@@ -24,7 +24,7 @@ export async function loadHomeStream(fetchFn: StreamFetch): Promise<StreamFile> 
 			return (await response.json()) as StreamFile;
 		});
 	} else {
-		data = (await import('$lib/data/home-stream.v1.json')).default as unknown as StreamFile;
+		data = (await import('$homeData/home-stream.v1.json')).default as unknown as StreamFile;
 	}
 	if (data?.version !== 1 || !Array.isArray(data.items) || !Array.isArray(data.heading)) throw new Error(`home stream has an unknown shape (${HOME_STREAM_URL})`);
 	return data;

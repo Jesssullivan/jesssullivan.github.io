@@ -72,6 +72,7 @@ Leave the Actions variable `BLOG_NOTES_DISCOVERY_ENABLED` unset for the first
 dispatch. A reader who knows `/notes/<slug>` can read the signed note.
 The page is public. It asks search engines to skip it with `noindex`.
 The build leaves it out of navigation, Pulse, feeds, the sitemap and Pagefind.
+The home stream and sky previews still use only the checked-in archive.
 The notes list and links to nearby notes stay off.
 
 Check the live receipt at `/.well-known/projection.json` against the dispatched
@@ -170,6 +171,25 @@ disagree, for example when the HTML holds a clip the blocks do not.
 
 The sitemap holds each note's address and day only.
 
+## The sky and home stream
+
+After discovery opens, every accepted build combines the published archive
+and all verified notes. `scripts/lib/note-views.mts` starts with the checked-in
+embedding and fits the combined collection. The sky, its outline and the
+home stream are build outputs in `.svelte-kit/note-home`. The build leaves
+the archive and the signed input unchanged. A withdrawn note drops out of
+all three outputs on the next accepted build.
+
+The sky uses `note:<slug>` for a projected note. A local article with the
+same slug keeps its own star. The note's star, accessible list entry and
+stream link open the same `/notes/<slug>` page. Pulse lists the newest five
+notes. The full stream and sky take the whole collection.
+
+The home preview stays opt-in. Open `/?flags=home` for the stream and sky,
+or `/?flags=constellation` for the sky alone. The discovery switch controls
+which notes those views include. Neither preview flag can expose notes before
+discovery opens.
+
 ## The heading placement
 
 A post can ask for the home page's heading stage, with an optional last day.
@@ -177,7 +197,10 @@ A post can ask for the home page's heading stage, with an optional last day.
 for it on a `YYYY-MM-DD` day, newest first. Each item carries its last day,
 `until`, so a page built on an earlier day can check it again in the
 browser. The home page lists summaries under Pulse when discovery is on.
-The heading stage and the constellation layout remain separate work.
+The heading stage shows a placed note with a verified cover through its
+last day in New York. A placement with no last day stays until the next
+projection removes it. A cover needs dimensions and an image attachment
+under that note's own path with the same digest.
 
 ## Attachment headers
 

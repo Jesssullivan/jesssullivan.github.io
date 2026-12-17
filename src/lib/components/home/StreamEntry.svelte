@@ -108,7 +108,17 @@
 	<article class={`piece ${item.kind} ${form}`} class:pic style={shape}>
 		<div class="say">
 			{#if item.kind === 'note'}
-				<p class="text">{#if item.title}<strong>{`${item.title}. `}</strong>{/if}{item.summary}</p>
+				<p class="text">
+					{#if item.title}
+						<strong>
+							{#if item.source === 'hub'}
+								<a href={item.url}>{item.title}</a>{(/[.!?]$/.test(item.title) ? ' ' : '. ')}
+							{:else}
+								{`${item.title}. `}
+							{/if}
+						</strong>
+					{/if}{item.summary}
+				</p>
 				<a class="when" href={item.url}><time datetime={item.date}>{dayOf(item.date)}</time></a>
 			{:else}
 				{#if lone}

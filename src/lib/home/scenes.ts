@@ -37,7 +37,9 @@ const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 /** The sky holds the shortest time a scene may, so a first visit sees the stage move within its first ten seconds. */
 const SKY_WORDS = 0;
 
-export function buildScenes(stream: Pick<StreamFile, 'items' | 'heading'> | null): StageScene[] {
+const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' });
+
+export function buildScenes(stream: Pick<StreamFile, 'items' | 'heading'> | null, day = calendar.format(new Date())): StageScene[] {
 	const heronWords = words(HERON.title) + words(HERON.name) + HERON.definitions.reduce((sum, entry) => sum + words(entry.term) + words(entry.text), 0);
 	const scenes: StageScene[] = [
 		{ id: 'sky', type: 'sky', hold: holdFor(SKY_WORDS) },
@@ -46,6 +48,7 @@ export function buildScenes(stream: Pick<StreamFile, 'items' | 'heading'> | null
 	if (!stream) return scenes;
 	for (const id of stream.heading) {
 		const item = headingItem(stream.items, id);
+		if (item?.headingUntil && item.headingUntil < day) continue;
 		// The stage holds a photograph still, so a moving picture is not one it stands on.
 		const image = item?.media.find((media): media is StreamImage => media.type === 'image' && !media.motion);
 		// A placed item stands on its photograph. One with no image stays in the stream.

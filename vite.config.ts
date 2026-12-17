@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareNotes, parseEntry, placementOf, type ProjectionEntry } from './src/lib/notes';
+import { prepareNoteViews } from './scripts/lib/note-views.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const deployTier = process.env.PUBLIC_DEPLOY_TIER || 'production';
@@ -23,7 +24,7 @@ if (deployTier === 'shadow' && !/^[0-9a-f]{40}$/.test(sourceSha)) {
  * Only approved public summaries go into the Pulse section. The canonical
  * note route is available before the first follower proof (TIN-8654).
  */
-function projectionLinks() {
+function projectionNotes() {
 	const dir = resolve(__dirname, 'src/lib/projection-data');
 	if (!existsSync(join(dir, 'projection.json'))) return [];
 	const counts = { note: 0, blog: 0, other: 0 };
@@ -38,10 +39,12 @@ function projectionLinks() {
 		`notes: ${counts.note} notes built, ${counts.blog} entries with a /blog path ignored, ${counts.other} other entries ignored`,
 	);
 	if (process.env.BLOG_NOTES_DISCOVERY_ENABLED !== 'true') return [];
-	return notes.sort(compareNotes).slice(0, 5).map(({ path, title, date, summary }) => ({ path, title, date, summary }));
+	return notes.sort(compareNotes);
 }
 
-const noteLinks = projectionLinks();
+const notes = projectionNotes();
+const noteLinks = notes.slice(0, 5).map(({ path, title, date, summary }) => ({ path, title, date, summary }));
+const views = notes.length ? prepareNoteViews(__dirname, notes) : null;
 
 export default defineConfig({
 	define: {
@@ -49,6 +52,7 @@ export default defineConfig({
 		__BLOG_SOURCE_SHA__: JSON.stringify(sourceSha),
 		__BLOG_HAS_NOTES__: JSON.stringify(noteLinks.length > 0),
 		__BLOG_NOTE_LINKS__: JSON.stringify(noteLinks),
+		__BLOG_SKY_NOTES__: JSON.stringify(views?.posts ?? []),
 		// TIN-8657: on only in a preview build, which prerenders the new home page. Production leaves it off.
 		__BLOG_HOME_STAGE__: JSON.stringify(process.env.BLOG_HOME_STAGE === 'on'),
 	},

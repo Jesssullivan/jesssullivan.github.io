@@ -65,6 +65,8 @@ export interface StreamItem {
 	more?: number;
 	/** Placed in the heading stage. The publishing hub sets this. */
 	heading?: boolean;
+	/** Last calendar day in New York for a placed note. A null value has no end date. */
+	headingUntil?: string | null;
 	/** Items with the same subject, folded into this one. Their media is in `media`. See `foldStream`. */
 	holds?: { id: string; kind: StreamKind }[];
 }
