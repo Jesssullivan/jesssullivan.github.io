@@ -58,6 +58,7 @@ filegroup(
         "vite.config.ts",
         "vitest.bazel.config.ts",
         "vitest.config.ts",
+        "infra/cloudflare/zone.json",
         "//packages/pulse-client:srcs",
         "//packages/pulse-core:srcs",
     ],

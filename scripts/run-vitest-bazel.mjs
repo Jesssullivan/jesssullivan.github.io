@@ -60,6 +60,7 @@ function copyInputsToBuildRoot() {
 		copyPath(resolve(workspaceRoot, dir), resolve(buildRoot, dir));
 	}
 	copyPath(resolve(workspaceRoot, 'static', 'data'), resolve(buildRoot, 'static', 'data'));
+	copyPath(resolve(workspaceRoot, 'infra/cloudflare/zone.json'), resolve(buildRoot, 'infra/cloudflare/zone.json'));
 
 	for (const file of [
 		'.npmrc',

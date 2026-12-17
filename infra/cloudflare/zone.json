@@ -25,6 +25,13 @@
 			"content": "transscendsurvival-org.pages.dev",
 			"proxied": true,
 			"ttl": 1
+		},
+		{
+			"type": "CNAME",
+			"name": "social.transscendsurvival.org",
+			"content": "da3ffda2-68ee-46d1-aa55-ec8dae2bd471.cfargotunnel.com",
+			"proxied": true,
+			"ttl": 1
 		}
 	],
 	"dnssec": "active"

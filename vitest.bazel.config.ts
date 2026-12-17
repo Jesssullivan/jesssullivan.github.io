@@ -11,6 +11,7 @@ export default defineConfig({
 			'scripts/wayback-utils.test.mts',
 			'scripts/lib/frontmatter.test.mts',
 			'scripts/lib/note-routes.test.mts',
+			'scripts/cf-dns-check.test.mts',
 			'packages/pulse-core/test/**/*.test.ts',
 			'packages/pulse-client/test/**/*.test.ts',
 		],

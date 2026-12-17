@@ -81,7 +81,7 @@ test('the note joins the feeds and the sitemap under its canonical URL', async (
 	expect(sitemap).toContain('<loc>https://transscendsurvival.org/notes</loc>');
 });
 
-test('/.well-known/projection.json serves the v3 receipt and webfinger is unchanged', async ({ request }) => {
+test('the static build serves the v3 receipt and leaves WebFinger to Pages', async ({ request }) => {
 	const receipt = await request.get('/.well-known/projection.json');
 	expect(receipt.status()).toBe(200);
 	expect(await receipt.json()).toEqual({
@@ -90,8 +90,7 @@ test('/.well-known/projection.json serves the v3 receipt and webfinger is unchan
 		seq: 1,
 		manifest: 'fcd2527570c858ebba8cec820b5349152507cce72c344e65a205c5c0fa97f80e',
 	});
-	const webfinger = await request.get('/.well-known/webfinger');
-	expect((await webfinger.json()).subject).toBe('acct:jess@transscendsurvival.org');
+	expect((await request.get('/.well-known/webfinger')).status()).toBe(404);
 });
 
 test('the note has no attachment, so the build writes no headers file', async ({ request }) => {

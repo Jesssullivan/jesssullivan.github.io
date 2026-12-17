@@ -188,9 +188,8 @@ needs all three, since an SVG opened on its own is a document. Text and
 binary downloads also carry `Content-Disposition: attachment` under the
 first serving rule of the projection contract.
 
-This site set no response header for a file before this change. Its one
-Pages Function answers a held post, and there was no `_headers` file. The
-build output is static, so the headers a route returns never reach a reader.
+The static build keeps each file's body. Pages needs a separate rule to
+serve the response headers for that file.
 
 - Cloudflare Pages, the production host, reads the file `_headers` from the
   build output. The route `src/routes/_headers` writes it when a note has an
@@ -216,7 +215,9 @@ build output is static, so the headers a route returns never reach a reader.
 Each note attachment must sit under its own `/notes/<slug>` path.
 Articles stay in `src/posts`. The build counts and ignores projected
 articles and announcements. A verified receipt can exist with zero notes.
-The site keeps `/.well-known/webfinger` unchanged.
+The receipt stays on this site. The Pages Function for
+`/.well-known/webfinger` forwards the full query to the social resolver.
+See [Social actor cutover](runbooks/dns-cutover-and-rollback.md#social-actor-cutover).
 
 When discovery is on and notes exist, navigation links to `/notes`.
 The list shows 20 per page, newest first. Pulse links to the latest five.

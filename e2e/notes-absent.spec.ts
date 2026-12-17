@@ -33,12 +33,10 @@ test('/notes and a note path answer the normal not-found', async ({ request }) =
 	}
 });
 
-test('no projection receipt and no headers file is served, and the webfinger file is unchanged', async ({ request }) => {
+test('the static build has no receipt, attachment headers or fixed WebFinger answer', async ({ request }) => {
 	expect((await request.get('/.well-known/projection.json')).status()).toBe(404);
 	expect((await request.get('/_headers')).status()).toBe(404);
-	const webfinger = await request.get('/.well-known/webfinger');
-	expect(webfinger.status()).toBe(200);
-	expect((await webfinger.json()).subject).toBe('acct:jess@transscendsurvival.org');
+	expect((await request.get('/.well-known/webfinger')).status()).toBe(404);
 });
 
 // Post slugs can start with "notes", so the checks match the notes URLs exactly.
