@@ -77,7 +77,7 @@
 		"@skeletonlabs/skeleton": "5.0.1",
 		"@skeletonlabs/skeleton-svelte": "5.0.1",
 		"@tummycrypt/tinyvectors": "https://github.com/tinyland-inc/tinyvectors/archive/refs/tags/v0.3.7.tar.gz",
-		"dompurify": "^3.4.17",
+		"dompurify": "^3.5.1",
 		"flexsearch": "^0.8.212",
 		"marked": "^4.3.0",
 		"mdsvex": "^0.12.7",
