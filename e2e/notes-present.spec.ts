@@ -34,10 +34,21 @@ test('/notes/first-light renders the verified HTML inside the article chrome', a
 	const response = await page.goto('/notes/first-light');
 	expect(response?.status()).toBe(200);
 	const article = page.getByTestId('note-article');
+	await expect(article.locator('[data-document-root]')).toHaveAttribute('data-projection-html', 'ccc63d2a75d6308eb92d2613756d7745439e51aca89fed240584a66a3fa6194d');
 	await expect(article.getByRole('heading', { level: 1 })).toHaveText('First light');
 	await expect(article.locator('[data-document-root] .note-body > p')).toHaveText(NOTE_TEXT);
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', NOTE_URL);
 	await expect(article.locator('nav[aria-label="Breadcrumb"] a[href="/notes"]')).toBeVisible();
+});
+
+test('home and Pulse link to the canonical note when discovery is on', async ({ page }) => {
+	for (const path of ['/', '/pulse', '/?flags=constellation']) {
+		await page.goto(path);
+		await page.waitForLoadState('networkidle');
+		const list = page.getByTestId('projected-pulse');
+		await expect(list.locator('a[href="/notes/first-light"]')).toHaveText('First light');
+		await expect(list).toContainText('The hub published its first note to the blog.');
+	}
 });
 
 test('entries with a /blog path or another path are not built', async ({ request }) => {

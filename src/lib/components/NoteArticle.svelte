@@ -7,7 +7,7 @@
 
 	type Neighbor = { path: string; title: string } | null;
 
-	let { note, newer, older }: { note: NoteView; newer: Neighbor; older: Neighbor } = $props();
+	let { note, projectionHtml, newer, older }: { note: NoteView; projectionHtml: string; newer: Neighbor; older: Neighbor } = $props();
 
 	let documentRoot = $state<HTMLElement | null>(null);
 
@@ -44,6 +44,9 @@
 </script>
 
 <svelte:head>
+	{#if !__BLOG_HAS_NOTES__}
+		<meta name="robots" content="noindex" />
+	{/if}
 	<title>{note.title} | transscendsurvival.org</title>
 	{#if note.summary}
 		<meta name="description" content={note.summary} />
@@ -73,7 +76,7 @@
 				<Breadcrumbs
 					crumbs={[
 						{ label: 'Home', href: '/' },
-						{ label: 'Notes', href: '/notes' },
+						...(__BLOG_HAS_NOTES__ ? [{ label: 'Notes', href: '/notes' }] : []),
 						{ label: note.title, href: note.path },
 					]}
 				/>
@@ -94,7 +97,14 @@
 				{/if}
 			</header>
 
-			<div bind:this={documentRoot} class="overflow-x-hidden" data-document-root data-pagefind-body>
+			<div
+				bind:this={documentRoot}
+				class="overflow-x-hidden"
+				data-document-root
+				data-projection-html={projectionHtml}
+				data-pagefind-body={__BLOG_HAS_NOTES__ ? '' : undefined}
+				data-pagefind-ignore={__BLOG_HAS_NOTES__ ? undefined : 'all'}
+			>
 				<NoteBody cover={note.cover} html={note.html} />
 			</div>
 

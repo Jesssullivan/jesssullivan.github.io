@@ -6,7 +6,7 @@ import { defineConfig } from 'vite';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { placementOf } from './src/lib/notes';
+import { compareNotes, parseEntry, placementOf, type ProjectionEntry } from './src/lib/notes';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const deployTier = process.env.PUBLIC_DEPLOY_TIER || 'production';
@@ -20,32 +20,35 @@ if (deployTier === 'shadow' && !/^[0-9a-f]{40}$/.test(sourceSha)) {
 }
 
 /**
- * Counts the entries of the verified projection that projection/step.mjs
- * left in src/lib/projection-data, by where this site places them, and says
- * so in the build log. The Notes link in the navigation exists only when
- * the count of notes is above zero.
+ * Only approved public summaries go into the Pulse section. The canonical
+ * note route is available before the first follower proof (TIN-8654).
  */
-function projectionNoteCount(): number {
+function projectionLinks() {
 	const dir = resolve(__dirname, 'src/lib/projection-data');
-	if (!existsSync(join(dir, 'projection.json'))) {
-		console.log('notes: no verified projection in src/lib/projection-data, so this build has no notes');
-		return 0;
-	}
+	if (!existsSync(join(dir, 'projection.json'))) return [];
 	const counts = { note: 0, blog: 0, other: 0 };
+	const notes: ProjectionEntry[] = [];
 	for (const name of readdirSync(join(dir, 'posts')).filter((file) => file.endsWith('.json')).sort()) {
-		counts[placementOf(JSON.parse(readFileSync(join(dir, 'posts', name), 'utf8')))] += 1;
+		const entry = parseEntry(JSON.parse(readFileSync(join(dir, 'posts', name), 'utf8')), name);
+		const placement = placementOf(entry);
+		counts[placement] += 1;
+		if (placement === 'note') notes.push(entry);
 	}
 	console.log(
 		`notes: ${counts.note} notes built, ${counts.blog} entries with a /blog path ignored, ${counts.other} other entries ignored`,
 	);
-	return counts.note;
+	if (process.env.BLOG_NOTES_DISCOVERY_ENABLED !== 'true') return [];
+	return notes.sort(compareNotes).slice(0, 5).map(({ path, title, date, summary }) => ({ path, title, date, summary }));
 }
+
+const noteLinks = projectionLinks();
 
 export default defineConfig({
 	define: {
 		__BLOG_DEPLOY_TIER__: JSON.stringify(deployTier),
 		__BLOG_SOURCE_SHA__: JSON.stringify(sourceSha),
-		__BLOG_HAS_NOTES__: JSON.stringify(projectionNoteCount() > 0),
+		__BLOG_HAS_NOTES__: JSON.stringify(noteLinks.length > 0),
+		__BLOG_NOTE_LINKS__: JSON.stringify(noteLinks),
 	},
 	plugins: [
 		tailwindcss(),

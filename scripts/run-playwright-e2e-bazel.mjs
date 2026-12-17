@@ -65,16 +65,24 @@ try {
 		['tsx', 'scripts/generate-photo-gallery.mts'],
 		['tsx', 'scripts/validate-pulse-snapshot.mts'],
 		['svelte-kit', 'sync'],
-		['vite', 'build'],
-		['tsx', 'scripts/generate-redirects.mts'],
-		['pagefind', '--site', 'build'],
-		['tsx', 'scripts/generate-directory-index-aliases.mts'],
-		['tsx', 'scripts/validate-directory-index-aliases.mts'],
 	]) {
 		run(command[0], command.slice(1));
 	}
 
-	run('playwright', ['test', '--config', 'playwright.bazel.config.ts', ...browserArgs]);
+	// Only fixture builds exercise both states. A production artifact must be
+	// tested byte for byte as it was supplied.
+	const states = process.env.E2E_NOTES_FIXTURE === '1' ? ['false', 'true'] : ['false'];
+	for (const discovery of states) {
+		process.env.BLOG_NOTES_DISCOVERY_ENABLED = discovery;
+		if (!artifactMode) {
+			run('vite', ['build']);
+			run('tsx', ['scripts/generate-redirects.mts']);
+			run('pagefind', ['--site', 'build']);
+			run('tsx', ['scripts/generate-directory-index-aliases.mts']);
+			run('tsx', ['scripts/validate-directory-index-aliases.mts']);
+		}
+		run('playwright', ['test', '--config', 'playwright.bazel.config.ts', ...browserArgs]);
+	}
 
 	console.log(`Playwright Chromium e2e passed with ${chromiumExecutable}`);
 } finally {

@@ -228,6 +228,11 @@ describe('the cover image size', () => {
 });
 
 describe('the attachment headers file', () => {
+	it.each(['text/plain; charset=utf-8', 'application/octet-stream'])('downloads %s attachments', (type) => {
+		const text = attachmentHeaderRules([{ attachments: [ref('/notes/a/file', type)] }]);
+		expect(text).toContain('  Content-Disposition: attachment\n');
+	});
+
 	it('writes one rule per attachment path, sorted, with the three headers', () => {
 		const text = attachmentHeaderRules([
 			{ attachments: [ref('/notes/b/sound.mp3', 'audio/mpeg'), ref('/notes/a/diagram-0123456789abcdef01234567.svg', 'image/svg+xml')] },

@@ -306,9 +306,14 @@ const revalidationSource = extractGithubScript(
 const executeRevalidation = new AsyncFunction('github', 'context', 'process', 'getOctokit', revalidationSource);
 const revalidationContext = { repo: { owner: 'Jesssullivan', repo: 'jesssullivan.github.io' } };
 const revalidationProcess = { env: { EXPECTED_SHA: sourceSha, VARIABLES_READ_TOKEN: 'variables-reader' } };
-function githubForRevalidation({ mainSha = sourceSha, gateValue = 'true' } = {}) {
+function githubForRevalidation({ mainSha = sourceSha, gateValue = 'true', discovery } = {}) {
 	const variablesClient = {
-		rest: { actions: { getRepoVariable: async () => ({ data: { value: gateValue } }) } },
+		rest: { actions: { getRepoVariable: async ({ name }) => {
+			if (name === 'CLOUDFLARE_PAGES_PRODUCTION_ENABLED') return { data: { value: gateValue } };
+			assert.equal(name, 'BLOG_NOTES_DISCOVERY_ENABLED');
+			if (discovery === undefined) throw Object.assign(new Error('No discovery variable'), { status: 404 });
+			return { data: { value: discovery } };
+		} } },
 	};
 	return {
 		variablesClient,
@@ -324,6 +329,10 @@ function getVariablesReader(variablesClient) {
 const githubAtMain = githubForRevalidation();
 const runRevalidation = (github, process = revalidationProcess) => executeRevalidation(github, revalidationContext, process, getVariablesReader(github.variablesClient));
 await runRevalidation(githubAtMain);
+const discoveryBuild = { env: { ...revalidationProcess.env, BLOG_NOTES_DISCOVERY_ENABLED: 'true' } };
+await runRevalidation(githubForRevalidation({ discovery: 'true' }), discoveryBuild);
+await assert.rejects(() => runRevalidation(githubAtMain, discoveryBuild), /Note discovery changed/);
+await assert.rejects(() => runRevalidation(githubForRevalidation({ discovery: 'true' })), /Note discovery changed/);
 await assert.rejects(
 	() =>
 		runRevalidation(githubForRevalidation({ mainSha: otherSha })),

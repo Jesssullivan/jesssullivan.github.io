@@ -1,6 +1,6 @@
 import { getPosts } from '$lib/posts';
 import { noteSitemapUrl } from '$lib/notes';
-import { NOTES } from '$lib/server/notes';
+import { LISTED_NOTES as NOTES } from '$lib/server/notes';
 
 export const prerender = true;
 

@@ -384,11 +384,19 @@ test('no inputs and no live receipt builds no notes', async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
+test('discovery refuses a missing live receipt on both dispatch and recovery', async () => {
+	const required = { requireLiveReceipt: true };
+	assert.deepEqual(await assertRefusedAndUntouched({}, required), [RECEIPT_PATH]);
+	assert.deepEqual(await assertRefusedAndUntouched({}, { ...required, inputs: null }), [RECEIPT_PATH]);
+	assert.deepEqual(await assertRefusedAndUntouched({}, { ...required, inputs: null, key: placeholder }), []);
+});
+
 test('no inputs rebuilds the live receipt and verifies it in full', async () => {
 	const dir = await scratch();
 	const outDir = join(dir, 'out');
 	await withHub({ live: receipt(1) }, async (hub) => {
 		assert.equal((await step(hub, { outDir, inputs: null }).run()).status, 'verified');
+		assert.equal((await step(hub, { outDir, inputs: null, requireLiveReceipt: true }).run()).status, 'verified');
 	});
 	assert.deepEqual(JSON.parse(await readFile(join(outDir, 'projection.json'), 'utf8')), receipt(1));
 	await rm(dir, { recursive: true, force: true });

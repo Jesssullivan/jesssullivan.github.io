@@ -1,10 +1,9 @@
 import { error } from '@sveltejs/kit';
 import { noteView } from '$lib/notes';
-import { NOTES } from '$lib/server/notes';
+import { LISTED_NOTES as NOTES } from '$lib/server/notes';
 import type { PageServerLoad } from './$types';
 
-// With no verified notes the list is not prerendered, so the static site has
-// no /notes file and the host answers its normal not-found page.
+// Until discovery opens the static host serves its normal 404 at /notes.
 export const prerender = NOTES.length > 0;
 
 export const load: PageServerLoad = () => {

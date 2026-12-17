@@ -31,19 +31,31 @@ const receiptFiles = import.meta.glob<string>('/src/lib/projection-data/projecti
 	import: 'default',
 });
 
+/** The receipt bytes exactly as the module wrote them, or null when no projection was accepted. */
+export const RECEIPT: string | null = receiptFiles['/src/lib/projection-data/projection.json'] ?? null;
+if (!RECEIPT && Object.keys(entryFiles).length) throw new Error('Projected posts require a verified receipt');
+
 // Each file is checked as an xoxd-projection/v3 post file. A file of another
 // shape fails the build here.
-const collection = notesFromEntries(
-	Object.keys(entryFiles)
-		.sort()
-		.map((file) => parseEntry(entryFiles[file], file)),
-);
+const entries = Object.keys(entryFiles)
+	.sort()
+	.map((file) => parseEntry(entryFiles[file], file));
+const collection = notesFromEntries(entries);
+// The dispatch worker checks the signed HTML digest at the canonical URL.
+// Hash before pageHtml adds search hints or transforms the media controls.
+const htmlHashes = new Map(entries.map((entry) => [entry.path, createHash('sha256').update(entry.html).digest('hex')]));
 
 /** The notes, newest first. */
 export const NOTES: readonly Note[] = Object.freeze(collection.notes);
 
-/** The receipt bytes exactly as the module wrote them, or null when no projection was accepted. */
-export const RECEIPT: string | null = receiptFiles['/src/lib/projection-data/projection.json'] ?? null;
+/** Direct links work before the first follower sees a note. Discovery waits for that proof. */
+export const LISTED_NOTES = typeof __BLOG_HAS_NOTES__ !== 'undefined' && __BLOG_HAS_NOTES__ ? NOTES : [];
+
+export function projectionHtmlHash(note: Note): string {
+	const hash = htmlHashes.get(note.path);
+	if (!hash) throw new Error(`No projection HTML digest for ${note.path}`);
+	return hash;
+}
 
 export function findNote(slug: string): Note | undefined {
 	return NOTES.find((note) => note.slug === slug);
@@ -57,7 +69,7 @@ export function findNote(slug: string): Note | undefined {
  * No page calls it yet.
  */
 export function notesInHeading(day: string): HeadingNote[] {
-	return headingNotes(NOTES, day);
+	return headingNotes(LISTED_NOTES, day);
 }
 
 /** The note attachment served at a site path, or undefined. */

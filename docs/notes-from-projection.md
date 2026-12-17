@@ -45,7 +45,8 @@ the file, so the name stays.
 The last accepted projection is the one the live site serves at
 `/.well-known/projection.json`. The step reads that receipt.
 
-- The site answers 404: nothing was accepted yet, so the build has no notes.
+- A 404 permits a first build with discovery off. With discovery on,
+  a missing receipt stops both a dispatch and a rebuild.
 - The site serves a receipt: the step fetches that same manifest from
   `recoveryBase` and verifies it in full, as an equal-seq rebuild.
 - Any other answer fails the step, so no build drops live notes by accident.
@@ -56,15 +57,35 @@ receipt first and refuses a lower `seq` before it fetches from the hub.
 
 ## The first v3 build
 
-Each contract counts its own `seq`. The live site serves no receipt today,
-and a CI checkout has no output directory, so the first dispatch under v3 is
-a first build with a last `seq` of 0. No v2 receipt is passed to the fetcher.
+Each contract counts its own `seq`. A clean checkout with no live receipt
+starts from 0. No v2 receipt is passed to the fetcher.
 
 A receipt of another contract is refused wherever it is read. An
 `xoxd-projection/v2` receipt on the live site fails the step. An output
 directory that a v2 build left on a developer machine fails the step too,
 and the message says to remove `src/lib/projection-data`. The site build
 also refuses a post file with no `cover`, `heading` or `blocks`.
+
+## First publication and discovery
+
+Leave the Actions variable `BLOG_NOTES_DISCOVERY_ENABLED` unset for the first
+dispatch. A reader who knows `/notes/<slug>` can read the signed note.
+The page is public. It asks search engines to skip it with `noindex`.
+The build leaves it out of navigation, Pulse, feeds, the sitemap and Pagefind.
+The notes list and links to nearby notes stay off.
+
+Check the live receipt at `/.well-known/projection.json` against the dispatched
+contract, target, sequence and manifest. Fetch the canonical page. Its
+`data-projection-html` value must equal the manifest entry's `html.sha256`.
+The digest covers the original HTML before the page adds media controls.
+These checks establish which note the site serves. A separate remote
+follower must receive the post before discovery opens.
+
+After that proof, set `BLOG_NOTES_DISCOVERY_ENABLED` to `true` and rebuild
+through the production workflow. If the setting changes during a build,
+the publish step refuses that artifact. A rebuild without dispatch inputs verifies
+the live manifest again. Clearing the variable and rebuilding removes the
+links and indexes. To withdraw the page itself, publish a signed tombstone.
 
 ## The pinned key and the hub origin
 
@@ -77,12 +98,12 @@ under v3.
 `allowedBases` and `recoveryBase` in `projection/config.json` are
 `https://social.transscendsurvival.org`. That is the hub's planned public
 origin for target `blog`. It does not answer until the hub is deployed. Until
-then a dispatch fails when it fetches from the hub, and a build with no inputs still
-reads the live receipt and builds no notes on a 404.
+then a dispatch fails when it fetches from the hub. A build without inputs
+still checks the live receipt.
 
-`projection/step.mjs` still refuses a placeholder key: with it, the step
-refuses every dispatch, fetches nothing without inputs, and the site builds
-with no notes.
+`projection/step.mjs` refuses a placeholder key for every dispatch and
+for discovery. A build with neither dispatch nor discovery can still
+build without notes.
 
 ## The module
 
@@ -155,15 +176,17 @@ A post can ask for the home page's heading stage, with an optional last day.
 `notesInHeading(day)` in `src/lib/server/notes.ts` returns the notes that ask
 for it on a `YYYY-MM-DD` day, newest first. Each item carries its last day,
 `until`, so a page built on an earlier day can check it again in the
-browser. No page calls it yet. The home page and the constellation belong to
-another change.
+browser. The home page lists summaries under Pulse when discovery is on.
+The heading stage and the constellation layout remain separate work.
 
 ## Attachment headers
 
 Each attachment needs three response headers: its exact `Content-Type`,
 `X-Content-Type-Options: nosniff` and
 `Content-Security-Policy: default-src 'none'; sandbox`. A diagram picture
-needs all three, since an SVG opened on its own is a document.
+needs all three, since an SVG opened on its own is a document. Text and
+binary downloads also carry `Content-Disposition: attachment` under the
+first serving rule of the projection contract.
 
 This site set no response header for a file before this change. Its one
 Pages Function answers a held post, and there was no `_headers` file. The
@@ -188,23 +211,25 @@ build output is static, so the headers a route returns never reach a reader.
 - The shadow image serves the build through nginx and does not read
   `_headers`.
 
-## What a projection can and cannot change
+## Public routes
 
-- Notes: `/notes` (newest first, 20 per page, as `/blog`) and
-  `/notes/<slug>`, plus each note attachment at its own path under it. An
-  attachment at any other path fails the build.
-- The RSS and JSON feeds and the sitemap gain each note under its canonical
-  URL. Posts keep their order and their bytes. Notes merge in by date, and
-  a post wins a tie.
-- The navigation shows Notes only when at least one note exists.
-- Entries with a `/blog/<slug>` path are ignored and counted in the build
-  log. Articles stay on their files in `src/posts` until the cutover, so a
-  projection never shadows or replaces a post page.
-- Other paths, redirects and tombstones are ignored in this change.
-- With no notes, `/notes`, `/.well-known/projection.json` and `/_headers`
-  are not built and answer the host's normal 404. `/.well-known/webfinger`
-  is unchanged. The note styles ship with the notes pages only, so the
-  site's stylesheet is the one it had.
+Each note attachment must sit under its own `/notes/<slug>` path.
+Articles stay in `src/posts`. The build counts and ignores projected
+articles and announcements. A verified receipt can exist with zero notes.
+The site keeps `/.well-known/webfinger` unchanged.
+
+When discovery is on and notes exist, navigation links to `/notes`.
+The list shows 20 per page, newest first. Pulse links to the latest five.
+The feeds merge notes by date and a post wins a tie. The sitemap and
+Pagefind include the canonical page.
+
+`scripts/lib/note-routes.mts` checks the receipt and canonical page digests
+before writing the [Cloudflare Pages redirects](https://developers.cloudflare.com/pages/configuration/redirects/).
+Each retired or legacy address that leads to a live note gets a permanent
+301 for both slash forms. A withdrawn note without a replacement leaves no
+file or redirect, so the static host returns its normal 404. A conflict with
+an existing page, withheld article or missing successor stops the build.
+The manual GitHub Pages rollback and nginx shadow do not apply `_redirects`.
 
 ## Tests
 
@@ -224,8 +249,9 @@ build output is static, so the headers a route returns never reach a reader.
 - `src/lib/notes.test.ts` and `src/lib/note-html.test.ts`: placement,
   order, feed items, the heading day, the headers file and what the HTML
   reader refuses.
-- `//:playwright_notes_e2e`: the site built from the valid blog fixture.
-  `/notes` and `/notes/first-light` show the note. The fixture's one note is
+- `//:playwright_notes_e2e` builds the valid blog fixture twice. First only
+  `/notes/first-light` serves the note. With discovery on, `/notes` shows
+  it too. The fixture's one note is
   a paragraph, and its media blocks are in an article at a `/blog` path that
   this site does not build. So the media tests answer the note's page data
   request with that article's verified post file, on a phone-sized screen:

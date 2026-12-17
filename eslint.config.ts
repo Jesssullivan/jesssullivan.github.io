@@ -15,6 +15,8 @@ export default ts.config(
 			globals: {
 				...globals.browser,
 				...globals.node,
+				__BLOG_HAS_NOTES__: 'readonly',
+				__BLOG_NOTE_LINKS__: 'readonly',
 			},
 			parserOptions: {
 				extraFileExtensions: ['.svelte'],

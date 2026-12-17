@@ -6,8 +6,8 @@
  * The data comes only from src/lib/projection-data, the directory that
  * projection/step.mjs writes after the xoxd_projection module verified the
  * hub's signed manifest for target "blog" under xoxd-projection/v3.
- * src/lib/server/notes.ts reads it. This module has no data of its own, so
- * the client bundle carries no note.
+ * src/lib/server/notes.ts reads it. With discovery on, Vite also puts the
+ * newest five summaries in Pulse. This module has no data of its own.
  *
  * The npm build cannot import the Bazel module, so the types below restate
  * the module's post data (its src/post.ts), and showsInHeading and
@@ -310,14 +310,16 @@ export function headingNotes(notes: readonly Note[], day: string): HeadingNote[]
  * The response headers an attachment is served with: its exact media type,
  * nosniff, and a policy that runs nothing. A diagram picture needs all
  * three, since an SVG opened on its own is a document. A sound or a video
- * plays inline, so no attachment carries a Content-Disposition. It is the
- * module's attachmentHeaders.
+ * plays inline. Text and data files download under projection serving rule 1.
  */
 export function attachmentHeaders(attachment: Pick<AttachmentRef, 'mediaType'>): Record<string, string> {
 	return {
 		'Content-Type': attachment.mediaType,
 		'X-Content-Type-Options': 'nosniff',
 		'Content-Security-Policy': "default-src 'none'; sandbox",
+		...(attachment.mediaType === 'text/plain; charset=utf-8' || attachment.mediaType === 'application/octet-stream'
+			? { 'Content-Disposition': 'attachment' }
+			: {}),
 	};
 }
 
@@ -335,7 +337,12 @@ const PRECOMPRESSED_EXTENSIONS = ['.html', '.js', '.mjs', '.json', '.css', '.svg
  * runs nothing as the attachment.
  */
 function compressedCopyHeaders(): Record<string, string> {
-	return attachmentHeaders({ mediaType: 'application/octet-stream' });
+	// These are compressed derivatives, not text or data attachments.
+	return {
+		'Content-Type': 'application/octet-stream',
+		'X-Content-Type-Options': 'nosniff',
+		'Content-Security-Policy': "default-src 'none'; sandbox",
+	};
 }
 
 /** The most header rules Cloudflare Pages reads from one _headers file. */

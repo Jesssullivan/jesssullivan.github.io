@@ -332,8 +332,8 @@ js_test(
 
 # The notes e2e (TIN-8654): the same site build as playwright_chromium_e2e,
 # after the projection step verified the xoxd-projection/v3 valid blog
-# fixture with the contract's fixture key. It runs e2e/notes-present.spec.ts
-# only. The pinned key is never used here.
+# fixture with the contract's fixture key. It checks the same note with
+# discovery off and on. The pinned key is never used here.
 js_test(
     name = "playwright_notes_e2e",
     copy_data_to_bin = False,

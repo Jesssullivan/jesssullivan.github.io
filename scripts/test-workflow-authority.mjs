@@ -145,6 +145,7 @@ requireAll(
 		'CLOUDFLARE_PAGES_PRODUCTION_ENABLED must be true for a hub projection publish.',
 		'PROJECTION_CONTRACT: ${{ needs.resolve.outputs.projection_contract }}',
 		'PROJECTION_MANIFEST: ${{ needs.resolve.outputs.projection_manifest }}',
+		'BLOG_NOTES_DISCOVERY_ENABLED: ${{ vars.BLOG_NOTES_DISCOVERY_ENABLED }}',
 		'(xoxd-projection\\/v3)$/.exec(title ?? "")',
 		'core.setOutput("projection_contract", projection.contract);',
 		'run: bazelisk run --ignore_dev_dependency --lockfile_mode=error //projection:step',

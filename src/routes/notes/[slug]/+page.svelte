@@ -7,5 +7,5 @@
 
 <!-- Keyed on the path so the article remounts on a note-to-note navigation. -->
 {#key data.note.path}
-	<NoteArticle note={data.note} newer={data.newer} older={data.older} />
+	<NoteArticle note={data.note} projectionHtml={data.projectionHtml} newer={data.newer} older={data.older} />
 {/key}

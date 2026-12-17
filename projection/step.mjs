@@ -17,8 +17,8 @@
  *
  * With no inputs, the last accepted projection is the one the live site
  * serves. The step reads the receipt at <origin>/.well-known/projection.json.
- * A 404 there means nothing was ever accepted, so the site builds with no
- * notes. A receipt means the step fetches that same manifest again from the
+ * A 404 permits a first build before discovery. Once discovery is enabled,
+ * the receipt must exist. The step fetches that same manifest again from the
  * pinned recovery base and verifies it in full, as an equal-seq rebuild. Any
  * other answer fails the step. So no build drops live notes by accident, and
  * no build takes content that did not verify.
@@ -166,10 +166,10 @@ export function parseReceipt(value, where) {
 }
 
 /**
- * The receipt the live site serves, or null when it answers 404. Any other
- * answer is a refusal, because building without it could drop live notes.
+ * A first build can start from a 404. After discovery starts, building
+ * without a receipt could drop live notes or lose the sequence floor.
  */
-export async function fetchLiveReceipt(fetch, origin) {
+export async function fetchLiveReceipt(fetch, origin, requireLiveReceipt = false) {
 	const url = `${origin}/.well-known/projection.json`;
 	let response;
 	try {
@@ -177,7 +177,7 @@ export async function fetchLiveReceipt(fetch, origin) {
 	} catch (error) {
 		throw new StepError(`could not read ${url}: ${error instanceof Error ? error.message : String(error)}`);
 	}
-	if (response.status === 404) return null;
+	if (response.status === 404 && !requireLiveReceipt) return null;
 	if (response.status !== 200) throw new StepError(`${url} answered ${response.status}`);
 	let value;
 	try {
@@ -230,6 +230,7 @@ export async function runProjectionStep({
 	projection,
 	fetch,
 	log = console.log,
+	requireLiveReceipt = false,
 	allowLoopbackHttpForTests = false,
 }) {
 	const loopback = allowLoopbackHttpForTests === true ? { allowLoopbackHttpForTests: true } : {};
@@ -245,7 +246,7 @@ export async function runProjectionStep({
 		if (!config.allowedBases.includes(inputs.base)) {
 			throw new StepError(`projection: ${inputs.base} is not in the allowedBases of projection/config.json`);
 		}
-		const last = await lastAccepted(projection, fetch, config.origin, outDir);
+		const last = await lastAccepted(projection, fetch, config.origin, outDir, requireLiveReceipt);
 		if (inputs.seq < last.lastSeq) {
 			throw new StepError(`projection: dispatched seq ${inputs.seq} is lower than the last accepted seq ${last.lastSeq}`);
 		}
@@ -269,12 +270,13 @@ export async function runProjectionStep({
 	}
 
 	if (key.placeholder) {
+		if (requireLiveReceipt) throw new StepError('projection: note discovery requires a pinned key');
 		await rm(outDir, { recursive: true, force: true });
 		log('projection: the pinned hub key is a placeholder, so this build has no notes');
 		return { status: 'empty' };
 	}
 
-	const live = await fetchLiveReceipt(fetch, config.origin);
+	const live = await fetchLiveReceipt(fetch, config.origin, requireLiveReceipt);
 	if (live === null) {
 		await rm(outDir, { recursive: true, force: true });
 		log(`projection: ${config.origin} serves no projection receipt, so this build has no notes`);
@@ -312,8 +314,8 @@ export async function runProjectionStep({
  * An output directory that an xoxd-projection/v2 build left holds a v2
  * receipt. It is refused, and the message says to remove the directory.
  */
-export async function lastAccepted(projection, fetch, origin, outDir) {
-	const live = await fetchLiveReceipt(fetch, origin);
+export async function lastAccepted(projection, fetch, origin, outDir, requireLiveReceipt = false) {
+	const live = await fetchLiveReceipt(fetch, origin, requireLiveReceipt);
 	let local;
 	try {
 		local = await projection.readLastBuild(join(outDir, projection.OUTPUT.receipt), TARGET, true);
@@ -362,6 +364,7 @@ export async function main() {
 			key,
 			inputs,
 			outDir: join(repoRoot, config.outDir),
+			requireLiveReceipt: process.env.BLOG_NOTES_DISCOVERY_ENABLED === 'true',
 			projection,
 			// No redirect is followed, so every request stays on the https URL it names.
 			fetch: (url) => globalThis.fetch(url, { redirect: 'error' }),
