@@ -9,6 +9,7 @@
 	import { onMount } from 'svelte';
 	import {
 		TINYLAND_BLOG_BROKER_STREAM_URL,
+		excludeSignedAddresses,
 		loadTinylandBlogBrokerStream,
 		mergeBrokerPostsIntoStatic,
 		summarizeTinylandBlogBrokerError,
@@ -20,7 +21,8 @@
 
 	const POSTS_PER_PAGE = 20;
 	const brokerEndpoint = TINYLAND_BLOG_BROKER_STREAM_URL;
-	const publicationHolds = new Set(data.publicationHolds);
+	const publications = __BLOG_SKY_NOTES__.filter((post) => post.publicationPath && !post.publicationPath.startsWith('/notes/'));
+	const publicationHolds = $derived(new Set(data.publicationHolds));
 
 	let brokerState = $state<TinylandBlogBrokerState>({
 		status: 'loading',
@@ -75,13 +77,14 @@
 			endpoint: brokerEndpoint,
 			signal: controller.signal,
 		})
-			.then((stream) => {
+			.then(async (stream) => {
+				const posts = await excludeSignedAddresses(tinylandBlogBrokerStreamToPosts(stream), __BLOG_RESERVED_PATHS__);
 				if (!cancelled) {
 					brokerState = {
 						status: 'ready',
 						endpoint: brokerEndpoint,
 						stream,
-						posts: tinylandBlogBrokerStreamToPosts(stream),
+						posts,
 					};
 				}
 			})
@@ -131,7 +134,7 @@
 	<div class="flex flex-wrap items-baseline justify-between gap-3 mb-8">
 		<h1 class="font-heading text-3xl font-bold">Blog</h1>
 		<div class="text-right">
-			<p class="text-sm text-surface-500">{displayPosts.length} posts</p>
+			<p class="text-sm text-surface-500">{displayPosts.length + publications.length} posts</p>
 			<p
 				class="text-xs text-surface-600-400"
 				title={brokerState.status === 'unavailable' ? brokerState.reason : brokerEndpoint}
@@ -151,7 +154,18 @@
 		<div>
 			<Search />
 
-			{#if paginatedPosts.length === 0}
+			{#if publications.length && currentPage === 0}
+				<ol class="space-y-6 mb-8" data-testid="published-articles">
+					{#each publications as post (post.publicationPath)}
+						<li>
+							<time datetime={post.date} class="text-sm text-surface-500">{post.date}</time>
+							<h2 class="text-2xl font-semibold"><a class="hover:underline" href={post.publicationPath}>{post.title}</a></h2>
+							{#if post.description && post.description !== post.title}<p>{post.description}</p>{/if}
+						</li>
+					{/each}
+				</ol>
+			{/if}
+			{#if paginatedPosts.length === 0 && !publications.length}
 				<p class="text-surface-500">No posts yet.</p>
 			{:else}
 				<div class="grid grid-cols-1 sm:grid-cols-2 gap-6">

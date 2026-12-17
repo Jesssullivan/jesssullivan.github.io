@@ -11,9 +11,10 @@ import {
 	noteJsonFeedItem,
 	noteRssItem,
 	noteSitemapUrl,
-	notesFromEntries,
+	publicationsFromEntries,
 	parseEntry,
-	placementOf,
+	publicationKind,
+	validatePublications,
 	showsInHeading,
 	type AttachmentRef,
 	type ProjectionEntry,
@@ -49,40 +50,48 @@ function entry(overrides: Partial<ProjectionEntry>): ProjectionEntry {
 	};
 }
 
-describe('placementOf', () => {
-	it('places an entry at /notes/<its slug> as a note', () => {
-		expect(placementOf(entry({}))).toBe('note');
+describe('addresses in a signed blog projection', () => {
+	it('accepts the current blog routes and the released announcement route', () => {
+		expect(publicationKind(entry({}))).toBe('note');
+		for (const kind of ['article', 'formal', 'announcement']) {
+			expect(publicationKind(entry({ kind, path: '/blog/first-light' }))).toBe(kind);
+		}
+		expect(publicationKind(entry({ kind: 'announcement', path: '/announcements/first-light' }))).toBe('announcement');
 	});
 
-	it('ignores every /blog path, including the path of an existing post', () => {
-		expect(placementOf(entry({ slug: EXISTING_POST_SLUG, path: `/blog/${EXISTING_POST_SLUG}` }))).toBe('blog');
-		expect(placementOf(entry({ slug: 'blog', path: '/blog' }))).toBe('blog');
+	it('rejects an unknown kind or a path outside the selected collection', () => {
+		for (const path of ['/blog', '/notes/index', '/notes/another', '/notes/first-light/more', '/announcements/first-light', '/log/first-light']) {
+			expect(() => publicationKind(entry({ path }))).toThrow('Unexpected publication');
+		}
+		expect(() => publicationKind(entry({ kind: 'event' }))).toThrow('Unexpected publication');
+		expect(() => publicationKind(entry({ kind: 'article', path: '/blog/tag', slug: 'tag' }))).toThrow('Unexpected publication');
+		for (const slug of ['a'.repeat(65), 'A', 'two--parts', 'under_score', 'index']) {
+			expect(() => publicationKind(entry({ path: '/notes/' + slug, slug }))).toThrow('Unexpected publication');
+		}
 	});
 
-	it('ignores other paths and a /notes path that does not match the slug', () => {
-		expect(placementOf(entry({ path: '/announcements/first-light' }))).toBe('other');
-		expect(placementOf(entry({ path: '/notes/another-slug' }))).toBe('other');
-		expect(placementOf(entry({ path: '/notes/first-light/deeper' }))).toBe('other');
+	it('keeps a held post, the archive and every other publication at their own addresses', () => {
+		const taken = new Set(['/blog/' + EXISTING_POST_SLUG, '/blog/held']);
+		for (const path of taken) {
+			const post = entry({ kind: 'formal', path, slug: path.slice(6) });
+			expect(() => validatePublications([post], taken)).toThrow('already reserved');
+		}
+		expect(() => publicationsFromEntries([entry({}), entry({ id: 'other' })])).toThrow('already reserved');
+		expect(() => publicationsFromEntries([
+			entry({ id: 'a', kind: 'announcement', path: '/blog/first-light' }),
+			entry({ id: 'b', kind: 'announcement', path: '/announcements/first-light' }),
+		])).toThrow('Duplicate publication key');
 	});
-});
 
-describe('notesFromEntries', () => {
-	it('keeps notes only, newest first, and counts what it ignores', () => {
-		const result = notesFromEntries([
+	it('orders all public entries by date and then by path', () => {
+		const result = publicationsFromEntries([
 			entry({ id: 'a', slug: 'a', path: '/notes/a', date: '2026-11-01' }),
-			entry({ id: 'post', slug: EXISTING_POST_SLUG, path: `/blog/${EXISTING_POST_SLUG}` }),
 			entry({ id: 'c', slug: 'c', path: '/notes/c', date: '2026-11-03' }),
-			entry({ id: 'b', slug: 'b', path: '/notes/b', date: '2026-11-03' }),
-			entry({ id: 'office', slug: 'office', path: '/announcements/office' }),
+			entry({ id: 'b', slug: 'b', kind: 'formal', path: '/blog/b', date: '2026-11-03' }),
 		]);
-		expect(result.notes.map((note) => note.path)).toEqual(['/notes/b', '/notes/c', '/notes/a']);
-		expect(result.notes[0].url).toBe('https://transscendsurvival.org/notes/b');
-		expect(result.ignoredBlog).toBe(1);
-		expect(result.ignoredOther).toBe(1);
-	});
-
-	it('is empty for no entries', () => {
-		expect(notesFromEntries([])).toEqual({ notes: [], ignoredBlog: 0, ignoredOther: 0 });
+		expect(result.map((post) => post.path)).toEqual(['/blog/b', '/notes/c', '/notes/a']);
+		expect(result[0].url).toBe('https://transscendsurvival.org/blog/b');
+		expect(publicationsFromEntries([])).toEqual([]);
 	});
 });
 
@@ -115,9 +124,9 @@ describe('mergeNotesIntoPosts', () => {
 });
 
 describe('feed items', () => {
-	const [note] = notesFromEntries([
+	const [note] = publicationsFromEntries([
 		entry({ title: 'A ]]> title', summary: 'x & y', tags: ['a&b'], html: '<p>a ]]> b</p>', updated: '2026-11-21' }),
-	]).notes;
+	]);
 
 	it('uses the canonical URL as the RSS guid and keeps CDATA closed', () => {
 		const item = noteRssItem(note);
@@ -171,11 +180,11 @@ function ref(path: string, mediaType = 'image/png'): AttachmentRef {
 }
 
 describe('the heading placement', () => {
-	const [never, always, until] = notesFromEntries([
+	const [never, always, until] = publicationsFromEntries([
 		entry({ id: 'a', slug: 'a', path: '/notes/a', date: '2026-11-03' }),
 		entry({ id: 'b', slug: 'b', path: '/notes/b', date: '2026-11-02', heading: { until: null } }),
 		entry({ id: 'c', slug: 'c', path: '/notes/c', date: '2026-11-01', heading: { until: '2026-12-31' } }),
-	]).notes;
+	]);
 
 	it('shows a note with a last day up to and on that day, and one with none on every day', () => {
 		expect(showsInHeading(never, '2026-11-27')).toBe(false);
@@ -303,7 +312,7 @@ describe('the attachment headers file', () => {
 
 describe('the sitemap entry', () => {
 	it('holds the address and the day, and nothing of the body', () => {
-		const [note] = notesFromEntries([entry({ updated: '2026-11-21' })]).notes;
+		const [note] = publicationsFromEntries([entry({ updated: '2026-11-21' })]);
 		expect(noteSitemapUrl(note)).toBe(`<url>
     <loc>https://transscendsurvival.org/notes/first-light</loc>
     <lastmod>2026-11-21</lastmod>

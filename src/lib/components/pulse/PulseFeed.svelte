@@ -17,7 +17,7 @@
 			</li>
 		{/each}
 	</ol>
-	<a class="text-primary-500 hover:underline" href="/notes">All notes</a>
+	{#if __BLOG_HAS_NOTES__}<a class="text-primary-500 hover:underline" href="/notes">All notes</a>{/if}
 {/if}
 
 {#if !snapshot.items.length && !notes.length}

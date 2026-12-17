@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 
 import { onRequest } from '../functions/blog/ssh-macos-kvm-hid-accessory-approval.js';
+import { onRequest as withdrawal } from '../functions/[[retired]].js';
 
 const retainedAssetSlug = 'ssh-macos-kvm-hid-accessory-approval';
 const heldPath = `/blog/${retainedAssetSlug}`;
@@ -49,8 +51,8 @@ const bazelFunctionRootpaths = process.env.PAGES_FUNCTION_ROOTPATHS?.trim();
 const functionFiles = bazelFunctionRootpaths
 	? bazelFunctionRootpaths.split(/\s+/).map(relativeFunctionPath).sort()
 	: await listFunctionFiles(functionsUrl);
-assert.deepEqual(functionFiles, [`blog/${retainedAssetSlug}.js`]);
-const guardedSlugs = functionFiles.map((filename) =>
+assert.deepEqual(functionFiles, ['[[retired]].js', `blog/${retainedAssetSlug}.js`]);
+const guardedSlugs = functionFiles.filter((file) => file.startsWith('blog/')).map((filename) =>
 	filename.slice('blog/'.length, -'.js'.length)
 );
 
@@ -65,3 +67,31 @@ const workflow = await readFile(workflowUrl, 'utf8');
 assert.match(workflow, /command: pages deploy build --project-name=/);
 
 console.log('Held-post edge 404 contract passed');
+
+const gone = ['/notes/sunset', '/blog/a-formal-post', '/announcements/retired'];
+const digests = gone.map((path) => createHash('sha256').update(path).digest('hex'));
+const env = {
+	ASSETS: {
+		fetch(url) {
+			assert.equal(url.href, 'https://transscendsurvival.org/.well-known/withdrawn.json');
+			return Response.json(digests);
+		},
+	},
+};
+const requestAt = (path, method = 'GET') => withdrawal({
+	request: new Request('https://transscendsurvival.org' + path, { method }),
+	env,
+	next: () => new Response('Archive'),
+});
+for (const path of gone) {
+	for (const suffix of ['', '/', '?ref=reader']) {
+		const result = await requestAt(path + suffix);
+		assert.equal(result.status, 410);
+		assert.equal(result.headers.get('cache-control'), 'no-store');
+		assert.equal(result.headers.get('x-robots-tag'), 'noindex, nofollow');
+		assert.equal(await result.text(), 'Gone\n');
+	}
+	assert.equal((await requestAt(path, 'HEAD')).body, null);
+}
+assert.equal(await (await requestAt('/blog/another-post')).text(), 'Archive');
+console.log('Signed withdrawal route contract passed');

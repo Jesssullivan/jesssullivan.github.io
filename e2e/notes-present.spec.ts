@@ -1,20 +1,15 @@
-import { readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { test, expect, type Page } from '@playwright/test';
-import { attachmentHeaders, noteFromEntry, noteView, parseEntry, type Note } from '../src/lib/notes';
+import { checkPublications } from './verified-publications';
 
 // TIN-8654: runs only in //:playwright_notes_e2e, which builds the site from
-// the xoxd-projection/v3 valid blog fixture after the projection step
-// verified it with the contract's fixture public key. The fixture holds one
-// note (/notes/first-light), two articles (/blog/drawing-orbits and
-// /blog/marsh-dawn) and one announcement (/announcements/office-hours).
+// a signed extension of the released xoxd-projection/v3 blog example.
+// The projection step verifies it before the build starts.
 
 const NOTE_URL = 'https://transscendsurvival.org/notes/first-light';
 const NOTE_TEXT = 'The hub signed this note and the blog built it from the manifest.';
-const PROJECTION_DATA = join(process.cwd(), 'src', 'lib', 'projection-data');
 
 test('the navigation links to Notes and /notes shows the note whole, with no card around it', async ({ page }) => {
 	await page.goto('/');
@@ -56,6 +51,9 @@ test('the same signed note appears in the home stream, sky and accessible list',
 	await page.goto('/?flags=home&focus=note%3Afirst-light');
 	const stream = page.getByTestId('home-stream');
 	await expect(stream.locator('a[href="/notes/first-light"]').first()).toHaveText('First light', { timeout: 20_000 });
+	for (const path of ['/blog/marsh-dawn', '/blog/shoreline', '/blog/walk', '/announcements/office-hours']) {
+		await expect(page.locator('[data-star][href="' + path + '"]')).toBeAttached({ timeout: 20_000 });
+	}
 	const star = page.locator('[data-star][data-slug="note:first-light"]');
 	await expect(star).toHaveAttribute('href', '/notes/first-light', { timeout: 20_000 });
 	await expect(page.getByTestId('constellation-open')).toHaveAttribute('href', '/notes/first-light');
@@ -66,21 +64,23 @@ test('the same signed note appears in the home stream, sky and accessible list',
 	await expect(page.getByTestId('note-article').locator('h1')).toHaveText('First light');
 });
 
-test('entries with a /blog path or another path are not built', async ({ request }) => {
-	for (const path of [
-		'/blog/drawing-orbits',
-		'/blog/marsh-dawn',
-		'/blog/marsh-dawn/ripple.mp4',
-		'/notes/drawing-orbits',
-		'/notes/marsh-dawn',
-		'/announcements/office-hours',
-	]) {
-		expect((await request.get(path)).status(), path).toBe(404);
-	}
-	const feed = await (await request.get('/feed.json')).json();
-	const ids = feed.items.map((item: { id: string }) => item.id);
-	expect(ids).not.toContain('https://transscendsurvival.org/blog/drawing-orbits');
-	expect(ids).not.toContain('https://transscendsurvival.org/blog/marsh-dawn');
+test('the heading uses a verified cover even when the manifest omitted its size', async ({ page }) => {
+	await page.clock.setFixedTime(new Date('2026-12-17T17:00:00Z'));
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.goto('/?flags=home');
+	await expect(page.getByTestId('home-stream')).toBeAttached({ timeout: 20_000 });
+	await page.getByTestId('stage-next').click();
+	await expect(page.getByTestId('home-stage')).toHaveAttribute('data-scene', 'heron');
+	await page.getByTestId('stage-next').click();
+	const scene = page.getByTestId('scene-placed');
+	await expect(scene.locator('a[href="/blog/marsh-dawn"]')).toHaveText('Dawn at the marsh', { timeout: 20_000 });
+	await expect(scene.locator('img')).toHaveAttribute('src', '/blog/marsh-dawn/cover.png');
+});
+
+test('all signed articles, media and announcements resolve at their own addresses', async ({ request }) => {
+	await checkPublications(request, true);
+	expect((await request.get('/notes/drawing-orbits')).status()).toBe(404);
+	expect((await request.get('/notes/marsh-dawn')).status()).toBe(404);
 });
 
 test('the note joins the feeds and the sitemap under its canonical URL', async ({ request }) => {
@@ -103,14 +103,36 @@ test('/.well-known/projection.json serves the v3 receipt and webfinger is unchan
 		contract: 'xoxd-projection/v3',
 		target: 'blog',
 		seq: 1,
-		manifest: 'fcd2527570c858ebba8cec820b5349152507cce72c344e65a205c5c0fa97f80e',
+		manifest: '690e4fb71dbb4dc6ee35dc533761a3762da5166002f948e1837987c550937af9',
 	});
 	const webfinger = await request.get('/.well-known/webfinger');
 	expect((await webfinger.json()).subject).toBe('acct:jess@transscendsurvival.org');
 });
 
-test('the note has no attachment, so the build writes no headers file', async ({ request }) => {
-	expect((await request.get('/_headers')).status()).toBe(404);
+test('the blog lists the article and the announcement at their canonical addresses', async ({ page }) => {
+	await page.goto('/blog');
+	const list = page.getByTestId('published-articles');
+	for (const path of ['/blog/drawing-orbits', '/blog/marsh-dawn', '/announcements/office-hours', '/blog/shoreline', '/blog/walk']) {
+		await expect(list.locator('a[href="' + path + '"]')).toHaveCount(1);
+	}
+	await list.locator('a[href="/announcements/office-hours"]').click();
+	await expect(page.getByTestId('note-article').locator('h1')).toHaveText('Office hours');
+});
+
+test('a reader opens a formal paper, downloads inert TeX and saves an event calendar', async ({ page }) => {
+	await page.goto('/blog/shoreline');
+	const paper = page.getByRole('link', { name: 'Read the paper' });
+	await expect(paper).toHaveAttribute('href', '/blog/shoreline/paper.pdf');
+	const source = page.getByRole('link', { name: 'Download TeX source' });
+	await expect(source).toHaveAttribute('href', '/blog/shoreline/source.tex');
+	const [tex] = await Promise.all([page.waitForEvent('download'), source.click()]);
+	expect(tex.suggestedFilename()).toBe('source.tex');
+	await page.goto('/blog/walk');
+	const calendar = page.getByRole('link', { name: 'Download calendar file' });
+	await expect(calendar).toHaveAttribute('download', 'event.ics');
+	await expect(calendar).toHaveAttribute('href', /^\/blog\/walk\/calendar-[0-9a-f]{24}\.txt$/);
+	const [ics] = await Promise.all([page.waitForEvent('download'), calendar.click()]);
+	expect(ics.suggestedFilename()).toBe('event.ics');
 });
 
 test('the built search index holds the note page by its words, and not the list', () => {
@@ -127,17 +149,7 @@ test('the built search index holds the note page by its words, and not the list'
 	expect(notes[0].content).toContain(NOTE_TEXT);
 });
 
-// ---------------------------------------------------------------------------
-// The media blocks. The fixture's one note is a paragraph. Its recording, its
-// photo set, its video by reference and its clip are in the article at
-// /blog/marsh-dawn, which this site verifies and does not build. So these
-// tests show that article's verified post file on the real note page: they
-// answer the page data request of /notes/first-light with it, as the build
-// would have written it for a note. The component, the page script and the
-// styles are the ones the build shipped. Each file the page then asks for is
-// answered with its verified bytes and the headers the site gives it.
-// ---------------------------------------------------------------------------
-
+// Media tests load the built article and files directly. Only external video requests are intercepted.
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const NO_BOX = { border: '0px', shadow: 'none', background: 'rgba(0, 0, 0, 0)', radius: '0px' };
 
@@ -154,47 +166,8 @@ async function boxStyle(locator: ReturnType<Page['locator']>) {
 	});
 }
 
-function fixturePost(id: string): Note {
-	const file = join(PROJECTION_DATA, 'posts', `${id}.json`);
-	return noteFromEntry(parseEntry(JSON.parse(readFileSync(file, 'utf8')), file));
-}
-
-/** SvelteKit's own data format, from the copy the kit depends on. */
-async function loadDevalue(): Promise<{ unflatten(values: unknown[]): Record<string, unknown>; stringify(value: unknown): string }> {
-	const fromRoot = createRequire(join(process.cwd(), 'package.json'));
-	const kit = realpathSync(fromRoot.resolve('@sveltejs/kit/package.json'));
-	return import(pathToFileURL(createRequire(kit).resolve('devalue')).href);
-}
-
-/**
- * Answers the page data of /notes/first-light and of /notes with the fixture
- * article, and its files with their verified bytes. Returns the video
- * hosts the page asked, in order.
- */
-async function showFixtureArticle(page: Page): Promise<{ note: Note; playerHosts: string[] }> {
-	const note = fixturePost('marsh-dawn');
-	const devalue = await loadDevalue();
+async function watchExternalPlayers(page: Page) {
 	const playerHosts: string[] = [];
-	const swap = (change: (data: Record<string, unknown>) => void) => async (route: import('@playwright/test').Route) => {
-		const response = await route.fetch();
-		const body = (await response.json()) as { nodes: Array<{ type: string; data?: unknown[] } | null> };
-		for (const node of body.nodes) {
-			if (node?.type !== 'data' || !Array.isArray(node.data)) continue;
-			const data = devalue.unflatten(node.data);
-			if (!('note' in data) && !('notes' in data)) continue;
-			change(data);
-			node.data = JSON.parse(devalue.stringify(data));
-		}
-		await route.fulfill({ response, json: body });
-	};
-	await page.route('**/notes/first-light/__data.json*', swap((data) => (data.note = noteView(note))));
-	await page.route('**/notes/__data.json*', swap((data) => (data.notes = [noteView(note)])));
-	await page.route('**/blog/marsh-dawn/*', async (route) => {
-		const path = new URL(route.request().url()).pathname;
-		const attachment = note.attachments.find((candidate) => candidate.path === path);
-		if (!attachment) return route.fulfill({ status: 404 });
-		await route.fulfill({ status: 200, headers: attachmentHeaders(attachment), body: readFileSync(join(PROJECTION_DATA, attachment.file)) });
-	});
 	// The player frame is answered here, so the test never reaches the video host.
 	const PLAYER_HOST = /(^|\.)(youtube(-nocookie)?\.com|ytimg\.com|googlevideo\.com)$/;
 	await page.route(
@@ -205,7 +178,7 @@ async function showFixtureArticle(page: Page): Promise<{ note: Note; playerHosts
 		const { hostname } = new URL(request.url());
 		if (PLAYER_HOST.test(hostname)) playerHosts.push(hostname);
 	});
-	return { note, playerHosts };
+	return { playerHosts };
 }
 
 /**
@@ -250,10 +223,9 @@ async function standInForVideoPlayback(page: Page) {
 
 const clipCalls = (page: Page) => page.evaluate(() => (window as unknown as { __clipCalls: { plays: number; pauses: number } }).__clipCalls);
 
-/** Opens the note page by a press on its link in the list, so the page reads its data from the data request. */
-async function openArticleAsNote(page: Page) {
-	await page.goto('/notes');
-	await page.getByTestId('notes-list').locator('h2 a[href="/notes/first-light"]').click();
+async function openMediaArticle(page: Page) {
+	await page.goto('/blog');
+	await page.getByTestId('published-articles').locator('h2 a[href="/blog/marsh-dawn"]').click();
 	await expect(page.getByTestId('note-article').getByRole('heading', { level: 1 })).toHaveText('Dawn at the marsh');
 	return page.getByTestId('note-article').locator('.note-body');
 }
@@ -262,8 +234,8 @@ test.describe('the media blocks on a phone', () => {
 	test.use(PHONE);
 
 	test('a figure, a photo set and a decorative cover show as plain images with their alt text', async ({ page }) => {
-		await showFixtureArticle(page);
-		const body = await openArticleAsNote(page);
+		await watchExternalPlayers(page);
+		const body = await openMediaArticle(page);
 		const figure = body.locator('figure#fig-reeds');
 		await expect(figure.locator('img')).toHaveAttribute('alt', 'A single dot for the reeds');
 		await expect(figure.locator('figcaption')).toHaveText('Figure 1. The reeds, drawn small.');
@@ -293,8 +265,8 @@ test.describe('the media blocks on a phone', () => {
 		// the screen and the request for the file with its headers. It cannot
 		// check that the sound plays.
 		const sound = page.waitForResponse((response) => new URL(response.url()).pathname === '/blog/marsh-dawn/dawn.mp3');
-		await showFixtureArticle(page);
-		const body = await openArticleAsNote(page);
+		await watchExternalPlayers(page);
+		const body = await openMediaArticle(page);
 		const audio = body.locator('figure.embed-recording audio');
 		await audio.scrollIntoViewIfNeeded();
 		await expect(audio).toBeVisible();
@@ -317,8 +289,8 @@ test.describe('the media blocks on a phone', () => {
 	});
 
 	test('a video by reference shows its poster and loads the no-cookie player only after a press', async ({ page }) => {
-		const { playerHosts } = await showFixtureArticle(page);
-		const body = await openArticleAsNote(page);
+		const { playerHosts } = await watchExternalPlayers(page);
+		const body = await openMediaArticle(page);
 		const figure = body.locator('figure.embed-youtube');
 		await figure.scrollIntoViewIfNeeded();
 		await expect(figure.locator('a.embed-play img')).toHaveAttribute('alt', 'A single dot for the boardwalk');
@@ -332,7 +304,7 @@ test.describe('the media blocks on a phone', () => {
 		await expect(frame).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1');
 		await expect(frame).toHaveAttribute('title', 'A walk along the boardwalk');
 		await expect(figure.locator('a.embed-play')).toHaveCount(0);
-		await expect(page).toHaveURL(/\/notes\/first-light$/);
+		await expect(page).toHaveURL(/\/blog\/marsh-dawn$/);
 		await expect.poll(() => [...new Set(playerHosts)]).toEqual(['www.youtube-nocookie.com']);
 		const box = await frame.boundingBox();
 		expect((box?.width ?? 0) / (box?.height ?? 1)).toBeCloseTo(16 / 9, 1);
@@ -340,8 +312,8 @@ test.describe('the media blocks on a phone', () => {
 
 	test('a clip starts muted, looping and inline, and its button pauses and plays it', async ({ page }) => {
 		await standInForVideoPlayback(page);
-		await showFixtureArticle(page);
-		const body = await openArticleAsNote(page);
+		await watchExternalPlayers(page);
+		const body = await openMediaArticle(page);
 		const video = body.locator('figure.embed-clip video');
 		const button = body.locator('figure.embed-clip button.clip-toggle');
 		await button.scrollIntoViewIfNeeded();
@@ -387,8 +359,8 @@ test.describe('the media blocks on a phone', () => {
 	test('a reader who asks for reduced motion sees the poster and a play control, and nothing moves until a press', async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await standInForVideoPlayback(page);
-		await showFixtureArticle(page);
-		const body = await openArticleAsNote(page);
+		await watchExternalPlayers(page);
+		const body = await openMediaArticle(page);
 		const video = body.locator('figure.embed-clip video');
 		const button = body.locator('figure.embed-clip button.clip-toggle');
 		await button.scrollIntoViewIfNeeded();
@@ -420,8 +392,8 @@ test.describe('the media blocks on a phone', () => {
 			);
 		});
 		const sourceErrors = () => page.evaluate(() => (window as unknown as { __sourceErrors: { errors: number } }).__sourceErrors.errors);
-		await showFixtureArticle(page);
-		const body = await openArticleAsNote(page);
+		await watchExternalPlayers(page);
+		const body = await openMediaArticle(page);
 		const video = body.locator('figure.embed-clip video');
 		const button = body.locator('figure.embed-clip button.clip-toggle');
 		await button.scrollIntoViewIfNeeded();
@@ -436,23 +408,16 @@ test.describe('the media blocks on a phone', () => {
 		expect(await video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true);
 	});
 
-	test('the notes list shows the same blocks, and its clip has the same control', async ({ page }) => {
-		await standInForVideoPlayback(page);
-		await showFixtureArticle(page);
-		await page.goto('/notes/first-light');
-		await page.getByTestId('note-article').locator('nav[aria-label="Breadcrumb"] a[href="/notes"]').click();
-		const list = page.getByTestId('notes-list');
-		await expect(list.locator('h2')).toHaveText('Dawn at the marsh');
-		const body = list.locator('.note-body');
+	test('a direct article link opens the recording, pictures and clip on a phone', async ({ page }) => {
+		await watchExternalPlayers(page);
+		await page.goto('/blog/marsh-dawn');
+		const body = page.getByTestId('note-article').locator('.note-body');
 		await expect(body.locator('figure.embed-recording audio')).toHaveAttribute('controls', '');
 		await expect(body.locator('figure.embed-photos img')).toHaveCount(2);
 		await expect(body.locator('figure.embed-youtube iframe')).toHaveCount(0);
-		const button = body.locator('figure.embed-clip button.clip-toggle');
-		await button.scrollIntoViewIfNeeded();
-		await expect(button).toHaveText('Pause the clip');
-		await button.tap();
-		await expect(button).toHaveText('Play the clip');
-		expect(await boxStyle(list.getByTestId('notes-list-item'))).toEqual(NO_BOX);
+		await expect(body.locator('figure.embed-clip button.clip-toggle')).toHaveCount(1);
+		await page.locator('nav[aria-label="Breadcrumb"] a[href="/blog"]').click();
+		await expect(page.getByTestId('published-articles').locator('a[href="/blog/marsh-dawn"]')).toHaveText('Dawn at the marsh');
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 	});
 });

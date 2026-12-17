@@ -190,14 +190,13 @@ export async function fetchLiveReceipt(fetch, origin, requireLiveReceipt = false
 
 /** Counts the verified entries by where this site places them. */
 export async function summarize(outDir) {
-	const counts = { notes: 0, blog: 0, other: 0 };
+	const counts = { note: 0, article: 0, formal: 0, announcement: 0 };
 	const postsDir = join(outDir, 'posts');
 	for (const name of (await readdir(postsDir)).sort()) {
 		if (!name.endsWith('.json')) continue;
 		const post = JSON.parse(await readFile(join(postsDir, name), 'utf8'));
-		if (/^\/notes\/[^/]+$/.test(post.path) && post.path === `/notes/${post.slug}`) counts.notes += 1;
-		else if (post.path.startsWith('/blog/')) counts.blog += 1;
-		else counts.other += 1;
+		if (!Object.hasOwn(counts, post.kind)) throw new StepError(`Unknown publication kind: ${post.kind}`);
+		counts[post.kind] += 1;
 	}
 	return counts;
 }
@@ -211,7 +210,7 @@ async function verifyInto(projection, options, log) {
 	const counts = await summarize(options.outDir);
 	log(`projection: verified ${result.receipt.target} seq ${result.receipt.seq} manifest ${result.receipt.manifest}`);
 	log(
-		`projection: ${counts.notes} notes built, ${counts.blog} entries with a /blog path ignored (articles stay on their files until the cutover), ${counts.other} other entries ignored`,
+		`projection: verified collections ${JSON.stringify(counts)}`,
 	);
 	return { status: 'verified', receipt: result.receipt, counts };
 }

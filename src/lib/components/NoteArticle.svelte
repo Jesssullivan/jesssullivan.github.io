@@ -44,7 +44,7 @@
 </script>
 
 <svelte:head>
-	{#if !__BLOG_HAS_NOTES__}
+	{#if !__BLOG_HAS_PUBLICATIONS__}
 		<meta name="robots" content="noindex" />
 	{/if}
 	<title>{note.title} | transscendsurvival.org</title>
@@ -76,7 +76,7 @@
 				<Breadcrumbs
 					crumbs={[
 						{ label: 'Home', href: '/' },
-						...(__BLOG_HAS_NOTES__ ? [{ label: 'Notes', href: '/notes' }] : []),
+						...(__BLOG_HAS_PUBLICATIONS__ ? [note.kind === 'note' ? { label: 'Notes', href: '/notes' } : { label: 'Blog', href: '/blog' }] : []),
 						{ label: note.title, href: note.path },
 					]}
 				/>
@@ -102,8 +102,8 @@
 				class="overflow-x-hidden"
 				data-document-root
 				data-projection-html={projectionHtml}
-				data-pagefind-body={__BLOG_HAS_NOTES__ ? '' : undefined}
-				data-pagefind-ignore={__BLOG_HAS_NOTES__ ? undefined : 'all'}
+				data-pagefind-body={__BLOG_HAS_PUBLICATIONS__ ? '' : undefined}
+				data-pagefind-ignore={__BLOG_HAS_PUBLICATIONS__ ? undefined : 'all'}
 			>
 				<NoteBody cover={note.cover} html={note.html} />
 			</div>
@@ -111,7 +111,7 @@
 			{#if newer || older}
 				<nav
 					class="flex justify-between items-start mt-8 pt-6 border-t border-surface-300-700 gap-4"
-					aria-label="More notes"
+					aria-label={note.kind === 'note' ? 'More notes' : 'More posts'}
 				>
 					{#if older}
 						<a href={older.path} class="text-sm text-primary-500 hover:underline max-w-[45%]">&larr; {older.title}</a>

@@ -88,6 +88,7 @@ filegroup(
     name = "seed_fixture_srcs",
     testonly = True,
     srcs = [
+        "publication-fixture.mjs",
         "seed-fixture.mjs",
         "step.mjs",
         "testing.mjs",

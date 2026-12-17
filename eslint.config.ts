@@ -16,6 +16,8 @@ export default ts.config(
 				...globals.browser,
 				...globals.node,
 				__BLOG_HAS_NOTES__: 'readonly',
+				__BLOG_HAS_PUBLICATIONS__: 'readonly',
+				__BLOG_RESERVED_PATHS__: 'readonly',
 				__BLOG_NOTE_LINKS__: 'readonly',
 				__BLOG_SKY_NOTES__: 'readonly',
 			},

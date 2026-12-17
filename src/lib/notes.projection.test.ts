@@ -15,7 +15,7 @@ import {
 	noteFromEntry,
 	noteJsonFeedItem,
 	noteRssItem,
-	notesFromEntries,
+	publicationsFromEntries,
 	parseEntry,
 	showsInHeading,
 	type AttachmentRef,
@@ -148,12 +148,12 @@ describe.skipIf(!hasModule)('notes from the contract fixtures', () => {
 		]);
 	});
 
-	it('builds the one entry at a /notes path and ignores every other path', () => {
+	it('builds all four entries of the signed blog example', () => {
 		const blog = ['drawing-orbits', 'first-light', 'marsh-dawn', 'office-hours'].map((id) => posts.get(id) as ProjectionEntry);
-		const result = notesFromEntries(blog);
-		expect(result.notes.map((item) => item.path)).toEqual(['/notes/first-light']);
-		expect(result.ignoredBlog).toBe(2);
-		expect(result.ignoredOther).toBe(1);
+		const result = publicationsFromEntries(blog);
+		expect(result.map((post) => post.path).sort()).toEqual([
+			'/announcements/office-hours', '/blog/drawing-orbits', '/blog/marsh-dawn', '/notes/first-light',
+		]);
 	});
 
 	describe("this site's copies of the module's two rules", () => {

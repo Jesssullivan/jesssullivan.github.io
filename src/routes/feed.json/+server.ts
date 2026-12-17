@@ -1,7 +1,7 @@
 import { getPosts } from '$lib/posts';
 import { getRawPostContent } from '$lib/feed-utils';
 import { mergeNotesIntoPosts, noteJsonFeedItem } from '$lib/notes';
-import { LISTED_NOTES as NOTES } from '$lib/server/notes';
+import { LISTED_PUBLICATIONS as NOTES } from '$lib/server/notes';
 
 export const prerender = true;
 

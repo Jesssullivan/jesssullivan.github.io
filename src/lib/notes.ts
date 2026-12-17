@@ -1,5 +1,5 @@
 /**
- * The notes collection: its types, the rule that decides which projection
+ * The blog collections: their types, the rule that decides which projection
  * entries this site builds, its order, its heading placement, the headers
  * its attachments are served with and how notes join the feeds.
  *
@@ -112,9 +112,10 @@ export interface ProjectionEntry {
 	html: string;
 }
 
-/** A note as the pages, the feeds and the sitemap use it. */
+/** A publication as the pages, feeds and sitemap use it. */
 export interface Note {
 	id: string;
+	kind: PublicationKind;
 	slug: string;
 	path: string;
 	url: string;
@@ -134,14 +135,43 @@ export interface Note {
 }
 
 /** What a page needs of a note. The feed body and the typed blocks stay on the server. */
-export type NoteView = Pick<Note, 'slug' | 'path' | 'url' | 'date' | 'updated' | 'title' | 'summary' | 'tags' | 'cover' | 'html'>;
+export type NoteView = Pick<Note, 'kind' | 'slug' | 'path' | 'url' | 'date' | 'updated' | 'title' | 'summary' | 'tags' | 'cover' | 'html'>;
 
 /** The part of a note a page is given. */
-export function noteView({ slug, path, url, date, updated, title, summary, tags, cover, html }: Note): NoteView {
-	return { slug, path, url, date, updated, title, summary, tags, cover, html };
+export function noteView({ kind, slug, path, url, date, updated, title, summary, tags, cover, html }: Note): NoteView {
+	return { kind, slug, path, url, date, updated, title, summary, tags, cover, html };
 }
 
-export type Placement = 'note' | 'blog' | 'other';
+export type PublicationKind = 'note' | 'article' | 'formal' | 'announcement';
+
+/**
+ * The blog target puts long writing and announcements under /blog. The
+ * released v3 examples also give announcements their own address. Use the
+ * signed path throughout, including when an article and a note share a slug.
+ */
+export function publicationKind(entry: Pick<ProjectionEntry, 'kind' | 'slug' | 'path'>): PublicationKind {
+	const { kind, path, slug } = entry;
+	if (slug.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug !== 'index') {
+		if (kind === 'note' && path === '/notes/' + slug) return kind;
+		if (kind === 'announcement' && path === '/announcements/' + slug) return kind;
+		if ((kind === 'article' || kind === 'formal' || kind === 'announcement') && path === '/blog/' + slug && slug !== 'tag')
+			return kind;
+	}
+	throw new Error(`Unexpected publication path for ${kind}: ${path}`);
+}
+
+/** A verified publication cannot claim a local post, a held address or another entry's URL. */
+export function validatePublications(entries: readonly ProjectionEntry[], reserved: ReadonlySet<string>) {
+	const occupied = new Set(reserved);
+	const keys = new Set<string>();
+	for (const entry of entries) {
+		if (occupied.has(entry.path)) throw new Error(`Publication address already reserved: ${entry.path}`);
+		const key = publicationKind(entry) + ':' + entry.slug;
+		if (keys.has(key)) throw new Error(`Duplicate publication key: ${key}`);
+		keys.add(key);
+		occupied.add(entry.path);
+	}
+}
 
 const ATTACHMENT_FILE = /^attachments\/[0-9a-f]{64}$/;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -190,19 +220,6 @@ export function parseEntry(value: unknown, where: string): ProjectionEntry {
 	return value as unknown as ProjectionEntry;
 }
 
-/**
- * Where this site places a verified entry. A note is an entry whose path is
- * /notes/<its slug>. An entry with a /blog path is an article. Articles stay
- * on their files in src/posts until the cutover, so this site ignores them
- * and a projection can never shadow or replace a post page. Every other
- * path is ignored too.
- */
-export function placementOf(entry: Pick<ProjectionEntry, 'path' | 'slug'>): Placement {
-	if (/^\/notes\/[^/]+$/.test(entry.path) && entry.path === `/notes/${entry.slug}`) return 'note';
-	if (entry.path === '/blog' || entry.path.startsWith('/blog/')) return 'blog';
-	return 'other';
-}
-
 /** Newest first by date, then by path, so equal dates keep one order. */
 export function compareNotes(a: Pick<Note, 'date' | 'path'>, b: Pick<Note, 'date' | 'path'>): number {
 	if (a.date !== b.date) return a.date < b.date ? 1 : -1;
@@ -210,12 +227,16 @@ export function compareNotes(a: Pick<Note, 'date' | 'path'>, b: Pick<Note, 'date
 }
 
 /**
- * One verified entry as a note. The two bodies are written here, at build
+ * One verified entry as a publication. Both bodies are written here, at build
  * time. A body whose HTML and typed blocks disagree throws, which fails the
  * build before any page is written.
  */
 export function noteFromEntry(entry: ProjectionEntry, origin: string = SITE_ORIGIN): Note {
 	const url = `${origin}${entry.path}`;
+	const { kind } = entry;
+	if (kind !== 'note' && kind !== 'article' && kind !== 'announcement' && kind !== 'formal') {
+		throw new Error('Unexpected publication kind: ' + kind);
+	}
 	// This site serves a note's files under the note's own path and nowhere else.
 	for (const attachment of entry.attachments) {
 		if (!attachment.path.startsWith(`${entry.path}/`)) {
@@ -224,6 +245,7 @@ export function noteFromEntry(entry: ProjectionEntry, origin: string = SITE_ORIG
 	}
 	return {
 		id: entry.id,
+		kind,
 		slug: entry.slug,
 		path: entry.path,
 		url,
@@ -241,23 +263,9 @@ export function noteFromEntry(entry: ProjectionEntry, origin: string = SITE_ORIG
 	};
 }
 
-/** The notes among verified entries, in list order, and the count of each ignored kind of path. */
-export function notesFromEntries(entries: ProjectionEntry[]): {
-	notes: Note[];
-	ignoredBlog: number;
-	ignoredOther: number;
-} {
-	const notes: Note[] = [];
-	let ignoredBlog = 0;
-	let ignoredOther = 0;
-	for (const entry of entries) {
-		const placement = placementOf(entry);
-		if (placement === 'blog') ignoredBlog += 1;
-		else if (placement === 'other') ignoredOther += 1;
-		else notes.push(noteFromEntry(entry));
-	}
-	notes.sort(compareNotes);
-	return { notes, ignoredBlog, ignoredOther };
+export function publicationsFromEntries(entries: readonly ProjectionEntry[]): Note[] {
+	validatePublications(entries, new Set());
+	return entries.map((entry) => noteFromEntry(entry)).sort(compareNotes);
 }
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;

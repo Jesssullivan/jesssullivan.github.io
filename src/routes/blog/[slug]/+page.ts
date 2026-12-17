@@ -1,4 +1,4 @@
-import type { PageLoad, EntryGenerator } from './$types';
+import type { PageLoad } from './$types';
 import { error } from '@sveltejs/kit';
 import { publishedPostLoaders } from '$lib/data/blog-post-loaders.generated';
 import searchIndexData from '../../../../static/search-index.json';
@@ -66,16 +66,16 @@ function computeRelatedPosts(
 	return scored.slice(0, 3);
 }
 
-export const entries: EntryGenerator = async () => {
-	return searchIndex.map(({ slug }) => ({ slug }));
-};
-
-export const load: PageLoad = async ({ params }) => {
+export const load: PageLoad = async ({ params, data }) => {
 	if (publicationHolds.has(params.slug)) {
 		throw error(404, 'Post not found');
 	}
 
 	const searchEntry = searchIndex.find((entry) => entry.slug === params.slug);
+	if (data?.publication) {
+		if (searchEntry) throw error(500, 'Publication would replace an archive post');
+		return { publication: data.publication, brokerSlug: params.slug };
+	}
 	const matchedPath = searchEntry?.source_file;
 	const postLoader = matchedPath
 		? (publishedPostLoaders as Record<string, () => Promise<unknown>>)[matchedPath]
@@ -99,6 +99,7 @@ export const load: PageLoad = async ({ params }) => {
 		const relatedPosts = computeRelatedPosts(params.slug, currentTags, sorted);
 
 		return {
+			publication: null,
 			content: post.default,
 			metadata: { ...post.metadata, slug: params.slug },
 			reading_time,
@@ -111,6 +112,7 @@ export const load: PageLoad = async ({ params }) => {
 	}
 
 	return {
+		publication: null,
 		content: null,
 		metadata: {
 			title: 'Post unavailable',

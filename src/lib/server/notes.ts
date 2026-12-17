@@ -1,7 +1,7 @@
 /**
  * Reads the verified projection that projection/step.mjs left in
  * src/lib/projection-data. It runs at build time only: $lib/server never
- * reaches the client bundle, and the note pages, the feeds and the sitemap
+ * reaches the client bundle, and the canonical pages, the feeds and the sitemap
  * are prerendered from it.
  *
  * The directory is absent when no projection was accepted. The globs then
@@ -13,7 +13,8 @@ import { join } from 'node:path';
 import {
 	attachmentHeaderRules,
 	headingNotes,
-	notesFromEntries,
+	publicationsFromEntries,
+	noteView,
 	parseEntry,
 	type AttachmentRef,
 	type HeadingNote,
@@ -40,16 +41,19 @@ if (!RECEIPT && Object.keys(entryFiles).length) throw new Error('Projected posts
 const entries = Object.keys(entryFiles)
 	.sort()
 	.map((file) => parseEntry(entryFiles[file], file));
-const collection = notesFromEntries(entries);
 // The dispatch worker checks the signed HTML digest at the canonical URL.
 // Hash before pageHtml adds search hints or transforms the media controls.
 const htmlHashes = new Map(entries.map((entry) => [entry.path, createHash('sha256').update(entry.html).digest('hex')]));
 
-/** The notes, newest first. */
-export const NOTES: readonly Note[] = Object.freeze(collection.notes);
+/** All canonical pages are built even while discovery stays off. */
+export const PUBLICATIONS: readonly Note[] = Object.freeze(publicationsFromEntries(entries));
+export const NOTES = PUBLICATIONS.filter((entry) => entry.kind === 'note');
+export const BLOG_PUBLICATIONS = PUBLICATIONS.filter((entry) => entry.path.startsWith('/blog/'));
+export const ANNOUNCEMENTS = PUBLICATIONS.filter((entry) => entry.path.startsWith('/announcements/'));
 
 /** Direct links work before the first follower sees a note. Discovery waits for that proof. */
-export const LISTED_NOTES = typeof __BLOG_HAS_NOTES__ !== 'undefined' && __BLOG_HAS_NOTES__ ? NOTES : [];
+export const LISTED_PUBLICATIONS = typeof __BLOG_HAS_PUBLICATIONS__ !== 'undefined' && __BLOG_HAS_PUBLICATIONS__ ? PUBLICATIONS : [];
+export const LISTED_NOTES = LISTED_PUBLICATIONS.filter((entry) => entry.kind === 'note');
 
 export function projectionHtmlHash(note: Note): string {
 	const hash = htmlHashes.get(note.path);
@@ -57,24 +61,31 @@ export function projectionHtmlHash(note: Note): string {
 	return hash;
 }
 
-export function findNote(slug: string): Note | undefined {
-	return NOTES.find((note) => note.slug === slug);
+export function publicationPage(path: string) {
+	const post = PUBLICATIONS.find((entry) => entry.path === path);
+	if (!post) return null;
+	const list = post.kind === 'note' ? LISTED_NOTES : LISTED_PUBLICATIONS.filter((entry) => entry.kind !== 'note');
+	const index = list.indexOf(post);
+	const neighbor = (other?: Note) => other ? { path: other.path, title: other.title } : null;
+	return {
+		note: noteView(post),
+		projectionHtml: projectionHtmlHash(post),
+		newer: index > 0 ? neighbor(list[index - 1]) : null,
+		older: index >= 0 ? neighbor(list[index + 1]) : null,
+	};
 }
 
 /**
- * The notes that ask for the home page's heading stage on a day, newest
- * first. The day is YYYY-MM-DD in the site's own time zone. This is the one
- * function a page calls for the heading data. Each item carries its last
- * day, so a page built on an earlier day can check it again in the browser.
- * No page calls it yet.
+ * The requested placements on a New York calendar day, newest first.
+ * The home stream also checks expiry when the reader opens it.
  */
 export function notesInHeading(day: string): HeadingNote[] {
-	return headingNotes(LISTED_NOTES, day);
+	return headingNotes(LISTED_PUBLICATIONS, day);
 }
 
 /** The note attachment served at a site path, or undefined. */
 export function findNoteAttachment(path: string): AttachmentRef | undefined {
-	for (const note of NOTES) {
+	for (const note of PUBLICATIONS) {
 		const attachment = note.attachments.find((candidate) => candidate.path === path);
 		if (attachment) return attachment;
 	}
@@ -86,8 +97,8 @@ export function findNoteAttachment(path: string): AttachmentRef | undefined {
  * Cloudflare Pages, or null when no note has an attachment. A build with no
  * such file is the build of today.
  */
-export const ATTACHMENT_HEADER_RULES: string | null = NOTES.some((note) => note.attachments.length > 0)
-	? attachmentHeaderRules(NOTES)
+export const ATTACHMENT_HEADER_RULES: string | null = PUBLICATIONS.some((note) => note.attachments.length > 0)
+	? attachmentHeaderRules(PUBLICATIONS)
 	: null;
 
 /**

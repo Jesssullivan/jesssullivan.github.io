@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildStream, type HubInput, type StreamSources, type StreamImage } from '../../src/lib/home/stream';
-import { placementOf, type ProjectionEntry } from '../../src/lib/notes';
+import { publicationKind, type AttachmentRef, type ProjectionEntry } from '../../src/lib/notes';
 import { embedPosts, type PostSource } from '../../src/lib/reader/projection/embed';
 import {
 	layoutConstellation,
@@ -10,14 +10,15 @@ import {
 	type LayoutSource,
 } from '../../src/lib/reader/projection/layout';
 import type { Post } from '../../src/lib/types';
-import { readSources, serializeStream } from './home-stream-sources.mjs';
+import { imageSize, readHead, readSources, serializeStream } from './home-stream-sources.mjs';
 import { PROJECTION_OUTPUT, readPublishedPosts } from './posts-projection-sources.mjs';
 
 /** The same note can share a slug with a local article. The sky and the stream use distinct keys. */
 function asPost(note: ProjectionEntry): Post {
-	if (placementOf(note) !== 'note' || note.kind !== 'note') throw new Error(`Unexpected note at ${note.path}`);
+	const kind = publicationKind(note);
 	return {
-		slug: 'note:' + note.slug,
+		slug: kind + ':' + note.slug,
+		publicationPath: note.path,
 		title: note.title,
 		description: note.summary,
 		date: note.date,
@@ -26,28 +27,32 @@ function asPost(note: ProjectionEntry): Post {
 	};
 }
 
-/** A cover needs dimensions and a verified attachment at this exact note address. */
-function asItem(note: ProjectionEntry): HubInput {
+type ImageSize = (image: AttachmentRef) => { width: number; height: number } | null;
+
+/** A cover needs a verified image under this exact address. V3 can omit its dimensions. */
+function asItem(note: ProjectionEntry, readSize?: ImageSize): HubInput {
 	const image = note.cover?.image;
 	const media: StreamImage[] = [];
 	if (
 		image &&
-		image.width &&
-		image.height &&
 		image.path.startsWith(note.path + '/') &&
 		note.attachments.some((ref) => ref.path === image.path && ref.sha256 === image.sha256 && ref.kind === 'image')
 	) {
-		media.push({
-			type: 'image',
-			src: image.path,
-			width: image.width,
-			height: image.height,
-			alt: note.cover?.decorative ? '' : note.cover?.alt || image.alt,
-		});
+		const size = image.width && image.height ? image : readSize?.(image);
+		if (size?.width && size.height && size.width > 0 && size.height > 0) {
+			media.push({
+				type: 'image',
+				src: image.path,
+				width: size.width,
+				height: size.height,
+				alt: note.cover?.decorative ? '' : note.cover?.alt || image.alt,
+			});
+		}
 	}
+	const kind = publicationKind(note);
 	return {
-		id: 'note:' + note.slug,
-		kind: 'note',
+		id: kind + ':' + note.slug,
+		kind: kind === 'formal' ? 'article' : kind,
 		title: note.title,
 		summary: note.summary,
 		url: note.path,
@@ -68,26 +73,29 @@ export function buildNoteViews(
 	archive: Array<PostSource & LayoutSource>,
 	previous: unknown,
 	sources: StreamSources,
+	readSize?: ImageSize,
 ) {
 	const posts = entries.map(asPost);
 	const corpus = [
 		...archive,
 		...posts.map((post, index) => ({
 			...post,
-			category: 'notes',
+			category: entries[index].kind === 'note' ? 'notes' : entries[index].kind,
 			body: entries[index].html,
 		})),
 	];
 	const projection = embedPosts(corpus, previous);
 	const layout = layoutConstellation(projection, corpus);
-	const stream = buildStream({ ...sources, hub: entries.map(asItem) });
+	const stream = buildStream({ ...sources, hub: entries.map((entry) => asItem(entry, readSize)) });
 	return { posts, layout, silhouette: silhouetteOf(layout), stream };
 }
 
 /** Keep the checked-in archive and the signed input directory read-only. */
 export function prepareNoteViews(root: string, entries: readonly ProjectionEntry[]) {
 	const previous = JSON.parse(readFileSync(join(root, PROJECTION_OUTPUT), 'utf8'));
-	const views = buildNoteViews(entries, readPublishedPosts(join(root, 'src/posts')), previous, readSources(root));
+	const views = buildNoteViews(entries, readPublishedPosts(join(root, 'src/posts')), previous, readSources(root),
+		(image) => imageSize(readHead(join(root, 'src/lib/projection-data', image.file))),
+	);
 	const dir = join(root, '.svelte-kit/note-home');
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(join(dir, 'constellation.v1.json'), serializeLayout(views.layout));

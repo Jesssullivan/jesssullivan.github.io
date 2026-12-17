@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 
@@ -9,6 +9,23 @@ const port = Number(process.argv[3] ?? process.env.PORT ?? 3000);
 if (!existsSync(root) || !statSync(root).isDirectory()) {
 	console.error(`Static build root does not exist: ${root}`);
 	process.exit(1);
+}
+
+// Exercise the exact attachment rules in the built Pages artifact. The site
+// emits only literal paths and never needs a wildcard or a header rewrite.
+const headerFile = join(root, '_headers');
+const headers = new Map();
+if (existsSync(headerFile)) {
+	for (const rule of readFileSync(headerFile, 'utf8').trim().split('\n\n')) {
+		const [path, ...lines] = rule.split('\n');
+		const values = {};
+		for (const line of lines) {
+			const field = /^  (Content-Type|X-Content-Type-Options|Content-Security-Policy|Content-Disposition): (.+)$/i.exec(line);
+			if (!field) throw new Error(`Unsupported attachment header at ${path}`);
+			values[field[1].toLowerCase()] = field[2];
+		}
+		headers.set(path, values);
+	}
 }
 
 const server = createServer((request, response) => {
@@ -28,7 +45,10 @@ const server = createServer((request, response) => {
 		return;
 	}
 
-	response.writeHead(status, { 'content-type': contentType(filePath) });
+	response.writeHead(status, {
+		'content-type': contentType(filePath),
+		...(status === 200 ? headers.get(url.pathname) : undefined),
+	});
 	createReadStream(filePath).pipe(response);
 });
 

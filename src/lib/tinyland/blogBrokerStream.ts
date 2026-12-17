@@ -374,6 +374,18 @@ export function tinylandBlogBrokerStreamToPosts(stream: TinylandBlogBrokerStream
 		.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime() || a.slug.localeCompare(b.slug));
 }
 
+/** An older broker snapshot cannot list a withdrawn, redirected or unlisted publication. */
+export async function excludeSignedAddresses(posts: Post[], reserved: readonly string[]): Promise<Post[]> {
+	if (!reserved.length) return posts;
+	const blocked = new Set(reserved);
+	const encoder = new TextEncoder();
+	const addresses = await Promise.all(posts.map(async (post) => {
+		const bytes = await crypto.subtle.digest('SHA-256', encoder.encode('/blog/' + post.slug));
+		return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
+	}));
+	return posts.filter((_, index) => !blocked.has(addresses[index]));
+}
+
 /**
  * Merge the hub broker stream into the spoke's authoritative static post set.
  *

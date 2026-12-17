@@ -84,7 +84,7 @@
 	<header class="mb-8 space-y-2">
 		<div class="flex flex-wrap items-baseline justify-between gap-3">
 			<h1 class="font-heading text-3xl font-bold">Pulse</h1>
-			{#if snapshot.items.length || !__BLOG_HAS_NOTES__}
+			{#if snapshot.items.length || !__BLOG_HAS_PUBLICATIONS__}
 				<p
 					class="text-xs text-surface-600-400"
 					title={brokerStatus === 'stale' ? brokerUnavailableReason : endpoint}
@@ -94,7 +94,7 @@
 			{/if}
 		</div>
 		<p class="text-surface-600-400 leading-relaxed">
-			{#if __BLOG_HAS_NOTES__}
+			{#if __BLOG_HAS_PUBLICATIONS__}
 				Notes and bird sightings.
 			{:else}
 				A small public-safe stream of notes and bird sightings, projected from the tinyland broker under the M1

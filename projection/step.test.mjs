@@ -122,8 +122,8 @@ test('the valid blog tree verifies over HTTP and the note is placed by its /note
 		const { run, logs } = step(hub, { outDir });
 		const result = await run();
 		assert.equal(result.status, 'verified');
-		assert.deepEqual(result.counts, { notes: 1, blog: 2, other: 1 });
-		assert.ok(logs.some((line) => line.includes('2 entries with a /blog path ignored')), logs.join(' | '));
+		assert.deepEqual(result.counts, { note: 1, article: 2, formal: 0, announcement: 1 });
+		assert.ok(logs.some((line) => line.includes('verified collections')), logs.join(' | '));
 		// The live receipt comes first. Everything after it is under /projection/v3/.
 		assert.equal(hub.calls[0], RECEIPT_PATH);
 		assert.ok(hub.calls.length > 4);

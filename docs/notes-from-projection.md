@@ -1,9 +1,9 @@
-# Notes from the hub projection
+# Publications from the hub
 
 Linear: TIN-8654. Contract: `xoxd-projection/v3`, target `blog`. Module:
 `xoxd_projection` 2.0.0, which reads v3 only.
 
-## How notes are fed
+## Publication flow
 
 1. The operator approves a post in the hub. The hub renders it, signs a
    manifest for target `blog` and serves it at `<base>/projection/v3/blog/`.
@@ -28,8 +28,11 @@ Linear: TIN-8654. Contract: `xoxd-projection/v3`, target `blog`. Module:
    signature against `projection/hub-ed25519.pub`, verify every blob and
    write `src/lib/projection-data`. Any finding fails the build and leaves
    the previous output as it was.
-5. The site build reads only `src/lib/projection-data`. An entry whose
-   manifest path is `/notes/<slug>` becomes a note.
+5. The site reads the verified files in `src/lib/projection-data` alongside
+   the local archive. The build checks each canonical address against the
+   archive, publication holds and legacy redirects. A collision stops it.
+   After rendering, the build checks the receipt, signed HTML marker, file
+   size, digest and media type of every attachment.
 
 ## The file name of the carrier
 
@@ -69,18 +72,21 @@ also refuses a post file with no `cover`, `heading` or `blocks`.
 ## First publication and discovery
 
 Leave the Actions variable `BLOG_NOTES_DISCOVERY_ENABLED` unset for the first
-dispatch. A reader who knows `/notes/<slug>` can read the signed note.
+dispatch. A reader with a canonical link can read the signed post.
 The page is public. It asks search engines to skip it with `noindex`.
 The build leaves it out of navigation, Pulse, feeds, the sitemap and Pagefind.
 The home stream and sky previews still use only the checked-in archive.
-The notes list and links to nearby notes stay off.
+The notes list, new blog entries and links to nearby publications stay off.
+The browser compares incoming blog links to digests of the signed and
+retired blog paths, so an older broker response cannot list them.
 
-Check the live receipt at `/.well-known/projection.json` against the dispatched
-contract, target, sequence and manifest. Fetch the canonical page. Its
+Check `/.well-known/projection.json` against the dispatched contract,
+target, sequence and manifest. Fetch every canonical page. Each
 `data-projection-html` value must equal the manifest entry's `html.sha256`.
 The digest covers the original HTML before the page adds media controls.
-These checks establish which note the site serves. A separate remote
-follower must receive the post before discovery opens.
+Fetch the attachment addresses with no redirect. Compare their media types,
+byte counts and digests to the manifest. A separate remote follower must
+receive the post before discovery opens.
 
 After that proof, set `BLOG_NOTES_DISCOVERY_ENABLED` to `true` and rebuild
 through the production workflow. If the setting changes during a build,
@@ -123,7 +129,7 @@ the module's post types and two of its rules: `showsInHeading` and
 fails when either rule differs from the module's own function on any fixture
 post.
 
-## How a note is rendered
+## Rendering
 
 The hub renders every block. A post file holds that HTML and the typed data
 beside it: `cover`, `heading`, `blocks` and the attachment refs.
@@ -169,38 +175,39 @@ disagree, for example when the HTML holds a clip the blocks do not.
   path becomes a full address. The feed holds no media element and no
   control.
 
-The sitemap holds each note's address and day only.
+The sitemap holds each publication's address and day only.
 
 ## The sky and home stream
 
 After discovery opens, every accepted build combines the published archive
-and all verified notes. `scripts/lib/note-views.mts` starts with the checked-in
+and all verified publications. `scripts/lib/note-views.mts` starts with the checked-in
 embedding and fits the combined collection. The sky, its outline and the
 home stream are build outputs in `.svelte-kit/note-home`. The build leaves
-the archive and the signed input unchanged. A withdrawn note drops out of
+the archive and the signed input unchanged. A withdrawn post drops out of
 all three outputs on the next accepted build.
 
 The sky uses `note:<slug>` for a projected note. A local article with the
 same slug keeps its own star. The note's star, accessible list entry and
 stream link open the same `/notes/<slug>` page. Pulse lists the newest five
-notes. The full stream and sky take the whole collection.
+publications. The full stream and sky take the whole collection.
 
 The home preview stays opt-in. Open `/?flags=home` for the stream and sky,
 or `/?flags=constellation` for the sky alone. The discovery switch controls
-which notes those views include. Neither preview flag can expose notes before
+which publications those views include. Neither preview can expose them before
 discovery opens.
 
 ## The heading placement
 
 A post can ask for the home page's heading stage, with an optional last day.
-`notesInHeading(day)` in `src/lib/server/notes.ts` returns the notes that ask
+`notesInHeading(day)` in `src/lib/server/notes.ts` returns the posts that ask
 for it on a `YYYY-MM-DD` day, newest first. Each item carries its last day,
 `until`, so a page built on an earlier day can check it again in the
 browser. The home page lists summaries under Pulse when discovery is on.
-The heading stage shows a placed note with a verified cover through its
+The heading stage shows a placed post with a verified cover through its
 last day in New York. A placement with no last day stays until the next
-projection removes it. A cover needs dimensions and an image attachment
-under that note's own path with the same digest.
+projection removes it. A cover must match an image under the post's
+path and have the same digest. If v3 omits the dimensions, the build reads
+them from the verified image header.
 
 ## Attachment headers
 
@@ -211,48 +218,50 @@ needs all three, since an SVG opened on its own is a document. Text and
 binary downloads also carry `Content-Disposition: attachment` under the
 first serving rule of the projection contract.
 
-This site set no response header for a file before this change. Its one
-Pages Function answers a held post, and there was no `_headers` file. The
-build output is static, so the headers a route returns never reach a reader.
+Pages takes response headers for static files from the generated `_headers`
+file. Each attachment path has an exact rule. Compressed copies of SVG and
+plain text get separate rules that serve them as binary files. The build
+fails above 100 rules because an attachment needs its headers. The static
+rollback and nginx shadow do not read this file.
 
-- Cloudflare Pages, the production host, reads the file `_headers` from the
-  build output. The route `src/routes/_headers` writes it when a note has an
-  attachment: one rule per attachment path, matched whole, so no rule
-  reaches a page. With no note attachment no `_headers` file is written.
-- The static adapter's precompress step writes a `.br` and a `.gz` copy of
-  each `.svg`, so a diagram picture has two more files beside it. Each copy
-  gets its own rule: `Content-Type: application/octet-stream`, since its
-  bytes are compressed, with the same nosniff and the same policy.
-- Cloudflare Pages reads at most 100 header rules, and one rule covers one
-  file. The build fails when the notes need more than 100 rules, since an
-  attachment must never go out without its headers. A wider rule
-  would also match the pages under `/notes/`, so it is not used. Lifting the
-  limit needs a Pages Function for `/notes/*/*`, which is a later change.
-- GitHub Pages, the manual rollback target, cannot set a header per file.
-  A rollback there would serve a diagram picture with the type GitHub
-  derives from the file name and with no policy.
-- The shadow image serves the build through nginx and does not read
-  `_headers`.
+Formal publications can include a PDF and a TeX download. The TeX source
+stays plain text. A calendar uses the same plain text type and a `.txt`
+path. The hub's anchor supplies the download name `event.ics`.
 
 ## Public routes
 
-Each note attachment must sit under its own `/notes/<slug>` path.
-Articles stay in `src/posts`. The build counts and ignores projected
-articles and announcements. A verified receipt can exist with zero notes.
-The site keeps `/.well-known/webfinger` unchanged.
+| Signed kind | Canonical page | Discovery |
+| --- | --- | --- |
+| Note | `/notes/<slug>` | The notes list shows 20 per page. |
+| Article | `/blog/<slug>` | The blog links to the new article. |
+| Formal | `/blog/<slug>` | The blog links to the paper and its files. |
+| Announcement | `/blog/<slug>` or `/announcements/<slug>` | The blog links to the announcement. |
 
-When discovery is on and notes exist, navigation links to `/notes`.
-The list shows 20 per page, newest first. Pulse links to the latest five.
-The feeds merge notes by date and a post wins a tie. The sitemap and
-Pagefind include the canonical page.
+The current hub uses `/blog` for announcements. The released v3 example
+uses `/announcements`. The build preserves the exact address in the signed
+manifest. Each attachment must sit below its own publication. The resolver
+for `/.well-known/webfinger` remains separate from this release.
 
-`scripts/lib/note-routes.mts` checks the receipt and canonical page digests
-before writing the [Cloudflare Pages redirects](https://developers.cloudflare.com/pages/configuration/redirects/).
-Each retired or legacy address that leads to a live note gets a permanent
-301 for both slash forms. A withdrawn note without a replacement leaves no
-file or redirect, so the static host returns its normal 404. A conflict with
-an existing page, withheld article or missing successor stops the build.
-The manual GitHub Pages rollback and nginx shadow do not apply `_redirects`.
+All four kinds join the feeds by date. A local post wins a tie. Pagefind
+indexes the canonical pages. Events, photos, clips and recordings are blocks
+of their containing publication.
+
+## Replacements and withdrawals
+
+`scripts/lib/note-routes.mts` checks the signed routes before it writes
+[Pages redirects](https://developers.cloudflare.com/pages/configuration/redirects/).
+A replacement gets a permanent 301 for both slash forms. Existing pages,
+held posts and missing destinations block an incorrect redirect.
+
+A withdrawal without a replacement removes the static page. The build adds
+both slash forms to `_routes.json` and writes path digests to
+`/.well-known/withdrawn.json`. The Pages Function checks that digest before
+returning 410 with `no-store`. An unrelated URL passes through. The held
+post keeps its own 404. The build stops if
+[Pages route limits](https://developers.cloudflare.com/pages/functions/routing/)
+would drop a rule. Pages allows 100 combined include and exclude rules,
+each at most 100 characters. The plain static host answers 404 for removed
+files and does not run the Pages Function.
 
 ## Tests
 
@@ -272,30 +281,27 @@ The manual GitHub Pages rollback and nginx shadow do not apply `_redirects`.
 - `src/lib/notes.test.ts` and `src/lib/note-html.test.ts`: placement,
   order, feed items, the heading day, the headers file and what the HTML
   reader refuses.
-- `//:playwright_notes_e2e` builds the valid blog fixture twice. First only
-  `/notes/first-light` serves the note. With discovery on, `/notes` shows
-  it too. The fixture's one note is
-  a paragraph, and its media blocks are in an article at a `/blog` path that
-  this site does not build. So the media tests answer the note's page data
-  request with that article's verified post file, on a phone-sized screen:
-  the recording loads, the video frame loads only after a press, and the
-  clip starts, pauses and respects reduced motion.
-- `e2e/notes-absent.spec.ts` in `//:playwright_chromium_e2e`: the default
-  build has no Notes link, no notes routes, no receipt and no headers file.
-- `scripts/compare-static-builds.mjs`: compares a build of this branch with
-  two builds of the base commit.
+- `//:playwright_notes_e2e` builds twice with a signed extension of the
+  released blog example. A new in-memory key signs the test fixture. The
+  package verifies the full manifest and all blobs on a loopback server.
+  The tests open all six publications, check media bytes and headers and
+  exercise the TeX and calendar downloads. They check the list, sky,
+  stream, search and feeds before and after discovery.
+- `//:held_post_edge_404_contract` checks the held page, 410 handler and
+  pass-through behavior. The test uses a local asset binding.
+- `e2e/notes-absent.spec.ts` checks the build with no projection.
+  It has no Notes link, notes routes, receipt or attachment headers.
 
-What the fixtures do not hold: a note with an attachment, a diagram with no
-picture and a clip a browser can play. The attachment route and the
-`_headers` route are covered by unit tests on their rules, not by a built
-page. The diagram case is tested on a string written in the shape the hub's
-renderer writes. The clip tests stand in for the video element's play and
-pause, and one test runs the real 24 byte file to check that the page stands
-still on its poster.
+The fixture clip holds 24 bytes. Tests simulate playback controls and use
+the actual file for the fallback to a still poster.
 
-## Before merge
+## Before the first live projection
 
-1. The hub must be live and answering at
+The reader can ship without switching WebFinger. A build with discovery
+off, no dispatch and no live receipt keeps the archive alone. To fetch the
+first signed publication the hub must serve the approved projection.
+
+1. The hub answers at
    `https://social.transscendsurvival.org`, serving `projection/v3/blog/`
    signed by the pinned key.
 2. The operator sets `HUB_DISPATCH_BLOG_CONTRACT=v3` on the hub, so it sends

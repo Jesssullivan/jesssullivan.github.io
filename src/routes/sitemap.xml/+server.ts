@@ -1,6 +1,6 @@
 import { getPosts } from '$lib/posts';
 import { noteSitemapUrl } from '$lib/notes';
-import { LISTED_NOTES as NOTES } from '$lib/server/notes';
+import { LISTED_NOTES as NOTES, LISTED_PUBLICATIONS } from '$lib/server/notes';
 
 export const prerender = true;
 
@@ -41,9 +41,9 @@ export async function GET() {
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>`,
-					...NOTES.map(noteSitemapUrl)
 				]
-			: [])
+			: []),
+		...LISTED_PUBLICATIONS.map(noteSitemapUrl)
 	].join('\n  ')}
 </urlset>`;
 

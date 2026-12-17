@@ -16,7 +16,8 @@ const staticDir = resolve(__dirname, 'static');
 const projectionDir = resolve(__dirname, 'src/lib/projection-data');
 const listedNotes = process.env.BLOG_NOTES_DISCOVERY_ENABLED === 'true' &&
 	existsSync(resolve(projectionDir, 'projection.json')) &&
-	JSON.parse(readFileSync(resolve(projectionDir, 'manifest.json'), 'utf8')).collections.note.length > 0;
+	Object.values(JSON.parse(readFileSync(resolve(projectionDir, 'manifest.json'), 'utf8')).collections)
+		.some((entries) => Array.isArray(entries) && entries.length > 0);
 
 // Vendored Chapel TextMate grammar (shikijs/textmate-grammars-themes#203, not yet in a published Shiki release)
 const chapelGrammar = {

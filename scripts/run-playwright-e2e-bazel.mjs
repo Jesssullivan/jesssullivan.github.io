@@ -93,14 +93,13 @@ try {
 	}
 }
 
-// The notes e2e target (TIN-8654) builds the site from the contract's valid
-// blog fixture. The projection step verifies it in full with the fixture key
-// and writes src/lib/projection-data in the build root, as a real build does.
+// The notes e2e target checks a signed extension of the contract's blog
+// fixture, including a formal paper, an event and a withdrawal.
 function seedNotesFixture() {
 	if (artifactMode) throw new Error('The notes fixture applies to a source build, never to a production artifact');
 	const result = spawnSync(
 		process.execPath,
-		[resolve(workspaceRoot, 'projection', 'seed-fixture.mjs'), join(buildRoot, 'src', 'lib', 'projection-data')],
+		[resolve(workspaceRoot, 'projection', 'seed-fixture.mjs'), join(buildRoot, 'src', 'lib', 'projection-data'), '--extended'],
 		{ cwd: workspaceRoot, env: process.env, stdio: 'inherit' },
 	);
 	if (result.error) throw result.error;

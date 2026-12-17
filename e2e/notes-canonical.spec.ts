@@ -1,3 +1,4 @@
+import { checkPublications } from './verified-publications';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -15,7 +16,7 @@ test('the canonical page and its directory alias carry the signed HTML digest', 
 		contract: 'xoxd-projection/v3',
 		target: 'blog',
 		seq: 1,
-		manifest: 'fcd2527570c858ebba8cec820b5349152507cce72c344e65a205c5c0fa97f80e',
+		manifest: '690e4fb71dbb4dc6ee35dc533761a3762da5166002f948e1837987c550937af9',
 	});
 	for (const url of [path, path + '/']) {
 		const response = await request.get(url);
@@ -40,9 +41,16 @@ test('home, Pulse and the constellation preview cannot enable discovery', async 
 	for (const url of ['/', '/pulse', '/?flags=constellation']) {
 		await page.goto(url);
 		await page.waitForLoadState('networkidle');
-		await expect(page.locator('a[href="/notes"], a[href^="/notes/"]')).toHaveCount(0);
+		await expect(page.locator('a[href="/notes"], a[href^="/notes/"], a[href="/blog/shoreline"], a[href="/blog/walk"]')).toHaveCount(0);
 		await expect(page.getByTestId('projected-pulse')).toHaveCount(0);
 	}
+});
+
+test('the blog serves every signed entry and attachment before listing them', async ({ request, page }) => {
+	await checkPublications(request, false);
+	await page.goto('/blog');
+	await expect(page.getByTestId('published-articles')).toHaveCount(0);
+	await expect(page.locator('a[href="/blog/marsh-dawn"], a[href="/announcements/office-hours"]')).toHaveCount(0);
 });
 
 test('feeds, sitemap and search do not list the first note', async ({ request }) => {
@@ -55,7 +63,9 @@ test('feeds, sitemap and search do not list the first note', async ({ request })
 	for (const name of readdirSync(dir)) {
 		const bytes = readFileSync(join(dir, name));
 		const text = (bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes).toString('utf8');
-		expect(text).not.toContain(path);
+		for (const address of [path, '/blog/shoreline', '/blog/walk', '/blog/marsh-dawn', '/announcements/office-hours']) {
+			expect(text).not.toContain(address);
+		}
 	}
 });
 

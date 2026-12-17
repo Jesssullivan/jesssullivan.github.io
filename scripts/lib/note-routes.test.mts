@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { emitNoteRoutes, noteRedirects } from './note-routes.mjs';
+import { emitNoteRoutes, noteRedirects, withdrawalRoutes } from './note-routes.mjs';
 
 const path = '/notes/first-light';
 const notes = new Set([path]);
@@ -12,7 +12,8 @@ const replacement = { from: '/blog/old-hello', to: path };
 const redirectFile = '/blog/old-hello /notes/first-light 301\n/blog/old-hello/ /notes/first-light 301\n';
 
 describe('permanent note redirects', () => {
-	it('writes each address once, ignoring archive migrations and retired notes with no replacement', () => {
+	it('writes each successor once and records the exact withdrawals separately', () => {
+		const gone = new Set<string>();
 		expect(
 			noteRedirects(
 				[replacement, { from: '/blog/old-post', to: '/blog/current' }],
@@ -20,10 +21,22 @@ describe('permanent note redirects', () => {
 					{ formerPaths: [replacement.from], redirectTo: path },
 					{ formerPaths: ['/notes/gone'], redirectTo: null },
 				],
-				notes,
+				new Set([path, '/blog/current']),
 				free,
+				gone,
 			),
-		).toBe(redirectFile);
+		).toBe(redirectFile + '/blog/old-post /blog/current 301\n/blog/old-post/ /blog/current 301\n');
+		expect([...gone]).toEqual(['/notes/gone']);
+		const { routes, digests } = withdrawalRoutes({ include: ['/held'], exclude: [] }, gone);
+		expect(routes.include).toEqual(['/held', '/notes/gone', '/notes/gone/']);
+		expect(digests).toEqual([createHash('sha256').update('/notes/gone').digest('hex')]);
+	});
+
+	it('refuses withdrawals that the host cannot route exactly', () => {
+		const routes = { include: ['/held'], exclude: [] };
+		expect(() => withdrawalRoutes(routes, new Set(['/held']))).toThrow(/Pages routes/);
+		expect(() => withdrawalRoutes(routes, new Set(['/blog/' + 'x'.repeat(100)]))).toThrow(/Pages routes/);
+		expect(() => withdrawalRoutes(routes, new Set(Array.from({ length: 50 }, (_, i) => '/blog/' + i)))).toThrow(/Pages routes/);
 	});
 
 	it.each([
@@ -84,9 +97,11 @@ it('binds the generated pages and redirects to the receipt, holding back archive
 		const contract = 'xoxd-projection/v3';
 		const manifest = JSON.stringify({
 			contract,
-			target: { id: 'blog' },
+			target: { id: 'blog', origin: 'https://transscendsurvival.org' },
 			seq: 1,
-			collections: { note: [{ slug: 'first-light', path, html: { sha256 } }] },
+			collections: { note: [{ id: 'first-light', kind: 'note', slug: 'first-light', path, html: { sha256 }, attachments: [],
+				placement: { legacyUrl: '/blog/old-hello' } }] },
+			tombstones: [{ id: 'retired', formerPaths: ['/blog/withdrawn'], replacedBy: null }],
 		});
 		const receipt = JSON.stringify({
 			contract,
@@ -95,6 +110,7 @@ it('binds the generated pages and redirects to the receipt, holding back archive
 			manifest: createHash('sha256').update(manifest).digest('hex'),
 		});
 		writeFileSync(join(root, 'static/blog-publication-holds.json'), '["held"]');
+		writeFileSync(join(root, 'static/_routes.json'), '{"version":1,"include":["/held"],"exclude":[]}');
 		writeFileSync(join(data, 'manifest.json'), manifest);
 		writeFileSync(join(data, 'projection.json'), receipt);
 		writeFileSync(join(data, 'tombstones.json'), '[]');
@@ -110,8 +126,17 @@ it('binds the generated pages and redirects to the receipt, holding back archive
 			expect(() => emitNoteRoutes(root)).toThrow(/cannot retire/);
 		}
 		writeFileSync(join(data, 'redirects.json'), JSON.stringify([replacement]));
+		expect(() => emitNoteRoutes(root)).toThrow(/Withdrawal differs/);
+		writeFileSync(join(data, 'tombstones.json'), JSON.stringify([{ id: 'retired', formerPaths: ['/blog/withdrawn'], replacedBy: null, redirectTo: null }]));
+		writeFileSync(join(data, 'redirects.json'), JSON.stringify([{ from: '/other', to: path }]));
+		expect(() => emitNoteRoutes(root)).toThrow(/Redirect differs/);
+		writeFileSync(join(data, 'redirects.json'), JSON.stringify([replacement]));
 		emitNoteRoutes(root);
 		expect(readFileSync(join(build, '_redirects'), 'utf8')).toBe(redirectFile);
+		expect(JSON.parse(readFileSync(join(build, '_routes.json'), 'utf8')).include).toEqual(['/held', '/blog/withdrawn', '/blog/withdrawn/']);
+		expect(JSON.parse(readFileSync(join(build, '.well-known/withdrawn.json'), 'utf8'))).toEqual([
+			createHash('sha256').update('/blog/withdrawn').digest('hex'),
+		]);
 		emitNoteRoutes(root);
 		writeFileSync(join(build, '_redirects'), '/notes/* /wrong 301\n');
 		expect(() => emitNoteRoutes(root)).toThrow(/Unexpected existing/);

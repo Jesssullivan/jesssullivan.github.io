@@ -87,10 +87,33 @@ describe('notes from the verified collection', () => {
 			type: 'placed', item: { url: entry.path }, image: { src: image.path, alt: entry.cover.alt },
 		});
 		expect(buildScenes(stream, '2026-12-05').map((scene) => scene.type)).toEqual(['sky', 'heron']);
+		image.width = null;
+		image.height = null;
+		const measured = buildNoteViews([entry], archive, anchor, sources, () => ({ width: 100, height: 125 }));
+		expect(buildScenes(measured.stream, '2026-12-04').at(-1)).toMatchObject({
+			type: 'placed', image: { width: 100, height: 125 },
+		});
+	});
+
+	it('links each collection to the address the hub signed and keeps all four in the stream', () => {
+		const entries = [
+			note('sky'),
+			{ ...note('paper'), kind: 'formal', path: '/blog/paper' },
+			{ ...note('news'), kind: 'announcement', path: '/announcements/news' },
+			{ ...note('field'), kind: 'article', path: '/blog/field' },
+		];
+		const views = render(entries);
+		const stars = buildSky(views.layout, [...archive, ...views.posts])?.stars;
+		for (const entry of entries) {
+			expect(stars?.some((star) => star.href === entry.path)).toBe(true);
+			expect(views.stream.items.find((item) => item.url === entry.path)).toMatchObject({
+				source: 'hub', kind: entry.kind === 'formal' ? 'article' : entry.kind,
+			});
+		}
 	});
 
 	it('rejects an entry outside the notes collection', () => {
-		expect(() => render([{ ...note('heron'), path: '/blog/heron' }])).toThrow('Unexpected note');
-		expect(() => render([{ ...note('heron'), kind: 'article' }])).toThrow('Unexpected note');
+		expect(() => render([{ ...note('heron'), path: '/blog/heron' }])).toThrow('Unexpected publication path');
+		expect(() => render([{ ...note('heron'), kind: 'article' }])).toThrow('Unexpected publication path');
 	});
 });
