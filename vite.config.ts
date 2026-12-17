@@ -49,6 +49,8 @@ export default defineConfig({
 		__BLOG_SOURCE_SHA__: JSON.stringify(sourceSha),
 		__BLOG_HAS_NOTES__: JSON.stringify(noteLinks.length > 0),
 		__BLOG_NOTE_LINKS__: JSON.stringify(noteLinks),
+		// TIN-8657: on only in a preview build, which prerenders the new home page. Production leaves it off.
+		__BLOG_HOME_STAGE__: JSON.stringify(process.env.BLOG_HOME_STAGE === 'on'),
 	},
 	plugins: [
 		tailwindcss(),
