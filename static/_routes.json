@@ -1,6 +1,7 @@
 {
 	"version": 1,
 	"include": [
+		"/.well-known/webfinger",
 		"/blog/ssh-macos-kvm-hid-accessory-approval",
 		"/blog/ssh-macos-kvm-hid-accessory-approval/"
 	],

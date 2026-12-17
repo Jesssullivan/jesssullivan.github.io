@@ -10,6 +10,8 @@ export default defineConfig({
 			'scripts/serve-static-build.test.mts',
 			'scripts/wayback-utils.test.mts',
 			'scripts/lib/frontmatter.test.mts',
+			'scripts/lib/note-routes.test.mts',
+			'scripts/cf-dns-check.test.mts',
 			'packages/pulse-core/test/**/*.test.ts',
 			'packages/pulse-client/test/**/*.test.ts',
 		],

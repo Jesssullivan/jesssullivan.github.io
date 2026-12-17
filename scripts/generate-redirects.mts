@@ -1,6 +1,7 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { emitNoteRoutes } from './lib/note-routes.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -51,3 +52,4 @@ for (const [oldPath, newPath] of Object.entries(redirectMap)) {
 }
 
 console.log(`Generated ${count} redirect files.`);
+emitNoteRoutes(root);

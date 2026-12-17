@@ -277,6 +277,37 @@ dig DS transscendsurvival.org @a0.org.afilias-nst.info +short
 CLOUDFLARE_API_TOKEN=… npx tsx scripts/cf-dns-check.mts
 ```
 
+## Social actor cutover
+
+[The infrastructure change](https://github.com/Jesssullivan/jesssullivan-infra/pull/144)
+owns the tunnel CNAME and the apex redirect. The record in
+`infra/cloudflare/zone.json` describes the intended state for the read-only
+drift check. Until the operator enables the CNAME, that check reports the
+missing record.
+
+Keep this blog revision off production until the social resolver works.
+The CNAME for `social.transscendsurvival.org` must point to
+`da3ffda2-68ee-46d1-aa55-ec8dae2bd471.cfargotunnel.com` with the proxy on
+and TTL set to automatic. Check the tunnel and the resolver first.
+
+1. Look up `acct:jess@transscendsurvival.org` on the social host. The JRD
+   must name that subject. The ActivityPub self link must be
+   `https://social.transscendsurvival.org/ap/actors/FoIOFN6QbhyrlKqpkT6nsQ`.
+   Verify that the actor answers there and an unknown account returns 404.
+2. Coordinate the blog release with the final redirect step in the infrastructure
+   change. The zone forwards the exact apex WebFinger path with a 302.
+   The Pages Function redirects the same path on www and Pages hosts.
+   Both preserve the query. No static actor response remains.
+3. On each host check a known and an unknown account, without following
+   the redirect first. Confirm the exact social host and query in
+   `Location`. Follow once to verify each resolver response. Check that
+   `/.well-known/projection.json` still belongs to the blog.
+
+For rollback keep the resolver available until both redirects are removed.
+Revert the blog cutover and the apex rule together. A rollback to the old
+static file can give unrelated lookups the old actor. Check every hostname
+after the change. DNS and ruleset writes stay in the infrastructure stack.
+
 ## Secrets (names only — never print values)
 
 - Lab SOPS: `["infrastructure"]["cloudflare_api_token" | "cloudflare_account_id" | "dreamhost_api_key"]`.

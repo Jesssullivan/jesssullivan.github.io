@@ -48,6 +48,7 @@ process.env.PLAYWRIGHT_E2E_PORT = process.env.PLAYWRIGHT_E2E_PORT ?? String(awai
 try {
 	copyInputsToBuildRoot();
 	linkNodeModules();
+	if (process.env.E2E_NOTES_FIXTURE === '1') seedNotesFixture();
 
 	if (artifactMode) {
 		if (!artifactRoot || !artifactRoot.startsWith('/') || !existsSync(join(artifactRoot, 'artifact.json'))) throw new Error('Exact production artifact required');
@@ -64,22 +65,44 @@ try {
 		['tsx', 'scripts/generate-photo-gallery.mts'],
 		['tsx', 'scripts/validate-pulse-snapshot.mts'],
 		['svelte-kit', 'sync'],
-		['vite', 'build'],
-		['tsx', 'scripts/generate-redirects.mts'],
-		['pagefind', '--site', 'build'],
-		['tsx', 'scripts/generate-directory-index-aliases.mts'],
-		['tsx', 'scripts/validate-directory-index-aliases.mts'],
 	]) {
 		run(command[0], command.slice(1));
 	}
 
-	run('playwright', ['test', '--config', 'playwright.bazel.config.ts', ...browserArgs]);
+	// Only fixture builds exercise both states. A production artifact must be
+	// tested byte for byte as it was supplied.
+	const states = process.env.E2E_NOTES_FIXTURE === '1' ? ['false', 'true'] : ['false'];
+	for (const discovery of states) {
+		process.env.BLOG_NOTES_DISCOVERY_ENABLED = discovery;
+		if (!artifactMode) {
+			run('vite', ['build']);
+			run('tsx', ['scripts/generate-redirects.mts']);
+			run('pagefind', ['--site', 'build']);
+			run('tsx', ['scripts/generate-directory-index-aliases.mts']);
+			run('tsx', ['scripts/validate-directory-index-aliases.mts']);
+		}
+		run('playwright', ['test', '--config', 'playwright.bazel.config.ts', ...browserArgs]);
+	}
 
 	console.log(`Playwright Chromium e2e passed with ${chromiumExecutable}`);
 } finally {
 	if (process.env.GF_KEEP_BAZEL_BROWSER_TMP !== '1') {
 		rmSync(runtimeRoot, { recursive: true, force: true });
 	}
+}
+
+// The notes e2e target (TIN-8654) builds the site from the contract's valid
+// blog fixture. The projection step verifies it in full with the fixture key
+// and writes src/lib/projection-data in the build root, as a real build does.
+function seedNotesFixture() {
+	if (artifactMode) throw new Error('The notes fixture applies to a source build, never to a production artifact');
+	const result = spawnSync(
+		process.execPath,
+		[resolve(workspaceRoot, 'projection', 'seed-fixture.mjs'), join(buildRoot, 'src', 'lib', 'projection-data')],
+		{ cwd: workspaceRoot, env: process.env, stdio: 'inherit' },
+	);
+	if (result.error) throw result.error;
+	if (result.status !== 0) throw new Error(`projection fixture seed failed with exit code ${result.status}`);
 }
 
 function copyInputsToBuildRoot() {

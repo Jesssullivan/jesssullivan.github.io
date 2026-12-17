@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // READ-ONLY Cloudflare DNS drift detector for transscendsurvival.org.
 //
@@ -156,12 +156,13 @@ function isApex(apex: string, name: string): boolean {
 	return name.toLowerCase() === apex.toLowerCase();
 }
 
-function buildChecks(desired: DesiredZone, live: LiveRecord[], dnssecStatus: string): Check[] {
+export function buildChecks(desired: DesiredZone, live: LiveRecord[], dnssecStatus: string): Check[] {
 	const checks: Check[] = [];
 	const apex = desired.zone;
 	const apexTypes = new Set((desired.invariants?.apex_record_types ?? ['A', 'AAAA']).map((t) => t.toUpperCase()));
 	const wwwType = (desired.invariants?.www_record_type ?? 'CNAME').toUpperCase();
 	const wwwName = `www.${apex}`.toLowerCase();
+	const socialName = `social.${apex}`.toLowerCase();
 
 	const managedLive = live.filter((record) => MANAGED_TYPES.has(record.type.toUpperCase()));
 
@@ -217,17 +218,20 @@ function buildChecks(desired: DesiredZone, live: LiveRecord[], dnssecStatus: str
 		});
 	}
 
-	// --- Invariant 2: no UNEXPECTED proxied record. In the Pages posture apex and
-	//     optionally www may be proxied; in the GitHub posture nothing managed may be. ---
+	// The Pages sites and the separately managed hub tunnel are the only
+	// proxied names. Record reconciliation also checks the tunnel target.
 	const proxiedAny = managedLive.filter((record) => record.proxied);
 	const allowedProxiedNames = new Set<string>();
 	if (apexMustBeProxied) allowedProxiedNames.add(apex.toLowerCase());
 	if (wwwMustBeProxied) allowedProxiedNames.add(wwwName);
+	if (desired.records.some((record) => record.name === socialName && record.type === 'CNAME' && record.proxied)) {
+		allowedProxiedNames.add(socialName);
+	}
 	const unexpectedProxied = proxiedAny.filter((record) => !allowedProxiedNames.has(record.name.toLowerCase()));
 	checks.push({
 		name:
 			allowedProxiedNames.size > 0
-				? `only declared Pages hostnames are proxied (${[...allowedProxiedNames].sort().join(', ')})`
+				? `only declared hostnames are proxied (${[...allowedProxiedNames].sort().join(', ')})`
 				: 'no managed record is proxied (grey-cloud only)',
 		ok: unexpectedProxied.length === 0,
 		detail:
@@ -310,6 +314,13 @@ function buildChecks(desired: DesiredZone, live: LiveRecord[], dnssecStatus: str
 			continue;
 		}
 		const proxiedOk = got.proxied === want.proxied;
+		if (want.name === socialName) {
+			checks.push({
+				name: `tunnel TTL for ${socialName}`,
+				ok: got.ttl === want.ttl,
+				detail: `declared ${want.ttl}, live ${got.ttl}`,
+			});
+		}
 		checks.push({
 			name: `declared ${want.type} ${want.name} -> ${want.content}`,
 			ok: proxiedOk,
@@ -386,4 +397,4 @@ async function main(): Promise<void> {
 	console.log('No Cloudflare DNS drift: live zone matches infra/cloudflare/zone.json.');
 }
 
-await main();
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) await main();
