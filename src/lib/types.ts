@@ -50,6 +50,8 @@ export interface PostFrontmatter {
 /** A resolved post with guaranteed slug and optional rendered content */
 export interface Post extends PostFrontmatter {
 	slug: string;
+	/** A hub publication has a namespaced sky key and its own canonical address. */
+	publicationPath?: string;
 	content?: string;
 	body_excerpt?: string;
 }

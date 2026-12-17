@@ -13,8 +13,13 @@ if (!chromiumExecutable) {
 	);
 }
 
+// The notes target builds the same fixture before and after discovery.
+const notesFixture = process.env.E2E_NOTES_FIXTURE === '1';
+const fixtureSpec = process.env.BLOG_NOTES_DISCOVERY_ENABLED === 'true' ? '**/notes-present.spec.ts' : '**/notes-canonical.spec.ts';
+
 export default defineConfig({
 	testDir: 'e2e',
+	...(notesFixture ? { testMatch: fixtureSpec } : { testIgnore: ['**/notes-present.spec.ts', '**/notes-canonical.spec.ts'] }),
 	timeout: 30_000,
 	fullyParallel: true,
 	forbidOnly: true,

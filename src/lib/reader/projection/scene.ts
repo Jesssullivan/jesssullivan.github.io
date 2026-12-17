@@ -124,7 +124,7 @@ export function buildSky(data: unknown, routeablePosts: readonly Post[], tall = 
 			title: post.title,
 			date: post.date,
 			description: summaryOf(post.description),
-			href: `/blog/${slug}`,
+			href: post.publicationPath ?? `/blog/${slug}`,
 			x: (tall ? y : x) / GRID,
 			y: (tall ? x : y) / GRID,
 			category,

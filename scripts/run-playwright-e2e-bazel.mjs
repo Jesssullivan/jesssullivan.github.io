@@ -11,6 +11,7 @@ import {
 	rmSync,
 	statSync,
 	symlinkSync,
+	writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -48,6 +49,7 @@ process.env.PLAYWRIGHT_E2E_PORT = process.env.PLAYWRIGHT_E2E_PORT ?? String(awai
 try {
 	copyInputsToBuildRoot();
 	linkNodeModules();
+	if (process.env.E2E_NOTES_FIXTURE === '1') seedNotesFixture();
 
 	if (artifactMode) {
 		if (!artifactRoot || !artifactRoot.startsWith('/') || !existsSync(join(artifactRoot, 'artifact.json'))) throw new Error('Exact production artifact required');
@@ -63,23 +65,45 @@ try {
 		['tsx', 'scripts/generate-tag-graph.mts'],
 		['tsx', 'scripts/generate-photo-gallery.mts'],
 		['tsx', 'scripts/validate-pulse-snapshot.mts'],
+		['tsx', 'scripts/generate-home-stream.mts'],
 		['svelte-kit', 'sync'],
-		['vite', 'build'],
-		['tsx', 'scripts/generate-redirects.mts'],
-		['pagefind', '--site', 'build'],
-		['tsx', 'scripts/generate-directory-index-aliases.mts'],
-		['tsx', 'scripts/validate-directory-index-aliases.mts'],
 	]) {
 		run(command[0], command.slice(1));
 	}
 
-	run('playwright', ['test', '--config', 'playwright.bazel.config.ts', ...browserArgs]);
+	// Only fixture builds exercise both states. A production artifact must be
+	// tested byte for byte as it was supplied.
+	const states = process.env.E2E_NOTES_FIXTURE === '1' ? ['false', 'true'] : ['false'];
+	for (const discovery of states) {
+		process.env.BLOG_NOTES_DISCOVERY_ENABLED = discovery;
+		if (!artifactMode) {
+			run('vite', ['build']);
+			run('tsx', ['scripts/generate-redirects.mts']);
+			run('pagefind', ['--site', 'build']);
+			run('tsx', ['scripts/generate-directory-index-aliases.mts']);
+			run('tsx', ['scripts/validate-directory-index-aliases.mts']);
+		}
+		run('playwright', ['test', '--config', 'playwright.bazel.config.ts', ...shardArgs(), ...browserArgs]);
+	}
 
 	console.log(`Playwright Chromium e2e passed with ${chromiumExecutable}`);
 } finally {
 	if (process.env.GF_KEEP_BAZEL_BROWSER_TMP !== '1') {
 		rmSync(runtimeRoot, { recursive: true, force: true });
 	}
+}
+
+// The notes e2e target checks a signed extension of the contract's blog
+// fixture, including a formal paper, an event and a withdrawal.
+function seedNotesFixture() {
+	if (artifactMode) throw new Error('The notes fixture applies to a source build, never to a production artifact');
+	const result = spawnSync(
+		process.execPath,
+		[resolve(workspaceRoot, 'projection', 'seed-fixture.mjs'), join(buildRoot, 'src', 'lib', 'projection-data'), '--extended'],
+		{ cwd: workspaceRoot, env: process.env, stdio: 'inherit' },
+	);
+	if (result.error) throw result.error;
+	if (result.status !== 0) throw new Error(`projection fixture seed failed with exit code ${result.status}`);
 }
 
 function copyInputsToBuildRoot() {
@@ -267,6 +291,20 @@ function resolveBinEntrypoint(name) {
 		throw new Error(`Package ${packageName} does not declare bin ${name}`);
 	}
 	return resolve(dirname(packageJsonPath), bin);
+}
+
+/**
+ * Bazel's test sharding (shard_count in BUILD.bazel) maps onto Playwright's --shard, so each shard runs
+ * its own part of the suite under its own test timeout. Touching the status file tells Bazel this
+ * runner knows how to shard.
+ */
+function shardArgs() {
+	const total = Number(process.env.TEST_TOTAL_SHARDS ?? '');
+	const index = Number(process.env.TEST_SHARD_INDEX ?? '');
+	if (!Number.isInteger(total) || total < 2) return [];
+	if (!Number.isInteger(index) || index < 0 || index >= total) throw new Error(`Invalid TEST_SHARD_INDEX ${process.env.TEST_SHARD_INDEX} of ${total}`);
+	if (process.env.TEST_SHARD_STATUS_FILE) writeFileSync(process.env.TEST_SHARD_STATUS_FILE, '');
+	return [`--shard=${index + 1}/${total}`];
 }
 
 function findChromiumExecutable() {

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import {
 	TINYLAND_BLOG_BROKER_STREAM_URL,
+	excludeSignedAddresses,
 	findTinylandBlogBrokerPost,
 	loadTinylandBlogBrokerStream,
 	mergeBrokerPostsIntoStatic,
@@ -9,6 +11,15 @@ import {
 	type TinylandBlogBrokerStream,
 } from './blogBrokerStream';
 import type { Post } from '$lib/types';
+
+it('keeps the old broker from disclosing or restoring a signed address', async () => {
+	const posts = ['held', 'ordinary', 'withdrawn', 'moved'].map((slug) => ({
+		slug, date: '2026-12-01', title: slug, description: '', tags: [], published: true,
+	}));
+	const reserved = ['held', 'withdrawn', 'moved'].map((slug) => createHash('sha256').update('/blog/' + slug).digest('hex'));
+	expect(await excludeSignedAddresses(posts, reserved)).toEqual([posts[1]]);
+	expect(await excludeSignedAddresses(posts, [])).toBe(posts);
+});
 
 const validStream: TinylandBlogBrokerStream = {
 	schemaVersion: 'tinyland.blog.broker-stream.v1',
