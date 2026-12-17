@@ -22,6 +22,16 @@
 		<link rel="apple-touch-icon" sizes="180x180" href="%sveltekit.assets%/apple-touch-icon.png" />
 		<link rel="mask-icon" href="%sveltekit.assets%/safari-pinned-tab.svg" color="#0f766e" />
 		<link rel="manifest" href="%sveltekit.assets%/site.webmanifest" />
+		<!-- Jess's fediverse account, jess@transscendsurvival.org, served from
+		     social.transscendsurvival.org (TIN-8594). Mastodon credits a page that
+		     names it here, since the actor lists transscendsurvival.org in
+		     attributionDomains. Mastodon stores the actor id as the account url
+		     and marks the actor's Blog link verified when this page has rel="me"
+		     pointing at that id. The href is PERSONAL_ACTOR_ID in
+		     src/lib/fediverse-actor.ts, which says where the id comes from;
+		     src/lib/fediverse-head.test.ts holds the two equal. -->
+		<meta name="fediverse:creator" content="@jess@transscendsurvival.org" />
+		<link rel="me" href="https://social.transscendsurvival.org/ap/actors/FoIOFN6QbhyrlKqpkT6nsQ" />
 		<meta
 			http-equiv="Content-Security-Policy"
 			content="default-src 'self'; script-src 'self' 'unsafe-inline' https://giscus.app; style-src 'self' 'unsafe-inline' https://giscus.app; img-src 'self' data: https:; font-src 'self'; frame-src 'self' https://w.soundcloud.com https://www.youtube-nocookie.com https://giscus.app; connect-src 'self' https://*.pagefind.app https://tinyland.dev https://hub.tinyland.dev; media-src 'self' https:"
